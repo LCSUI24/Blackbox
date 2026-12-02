@@ -1,0 +1,54 @@
+# capture-and-ingestion services only: db, api, checkout-demo.
+# No service mounts the Docker socket.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: blackbox
+      POSTGRES_DB: blackbox
+      POSTGRES_PASSWORD: ${BLACKBOX_DB_PASSWORD:?set in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blackbox -d blackbox"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    command: sh -c "alembic upgrade head && exec uvicorn api.main:app --host 0.0.0.0 --port 8000"
+    environment:
+      BLACKBOX_DATABASE_URL: ${BLACKBOX_DATABASE_URL:?set in .env}
+      BLACKBOX_BOOTSTRAP_PROJECT_NAME: ${BLACKBOX_BOOTSTRAP_PROJECT_NAME:-checkout-demo}
+      BLACKBOX_BOOTSTRAP_PROJECT_KEY: ${BLACKBOX_BOOTSTRAP_PROJECT_KEY:?set in .env}
+    ports: ["8000:8000"]
+    networks: [internal, public]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  checkout-demo:
+    build:
+      context: .
+      dockerfile: examples/checkout-demo/Dockerfile
+    environment:
+      CHECKOUT_VARIANT: ${CHECKOUT_VARIANT:-buggy}  # buggy | fixed
+      # Plain HTTP is allowed only here, on the internal Compose network.
+      SDK_COLLECTOR_URL: http://api:8000
+      SDK_ALLOW_INSECURE_HTTP: "true"
+      SDK_PROJECT_KEY: ${SDK_PROJECT_KEY:?set in .env}
+    ports: ["8001:8001"]
+    networks: [internal, public]
+    depends_on: [api]
+
+networks:
+  internal:
+    internal: true
+  public: {}
+
+volumes:
+  db-data: {}

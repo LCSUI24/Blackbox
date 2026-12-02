@@ -221,3 +221,17 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# BlackBox
+*.db
+.venv/
+node_modules/
+
+# Local third-party Kiro skills
+/.kiro/steering/ui-ux-pro-max/
+/.kiro/steering/ui-styling/
+/.kiro/steering/design/
+/.kiro/steering/design-system/
+/.kiro/steering/brand/
+/.kiro/steering/banner-design/
+/.kiro/steering/slides/

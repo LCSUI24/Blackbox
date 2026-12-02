@@ -1,0 +1,26 @@
+[project]
+name = "blackbox-api"
+version = "0.1.0"
+description = "BlackBox collector, incident and job API"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "pydantic>=2.6,<3",
+    "pydantic-settings>=2.2",
+    "sqlalchemy[asyncio]>=2.0",
+    "asyncpg>=0.29",
+    "alembic>=1.13",
+    "httpx>=0.27",
+    "blackbox-sdk",
+]
+
+[tool.uv.sources]
+blackbox-sdk = { path = "../../packages/blackbox-sdk", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["api"]

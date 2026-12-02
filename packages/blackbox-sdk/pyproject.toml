@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "blackbox-sdk"
+version = "0.1.0"
+description = "BlackBox instrumentation SDK for FastAPI"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+dependencies = ["httpx"]
+
+[tool.setuptools]
+packages = ["blackbox"]
+
+[tool.setuptools.package-data]
+blackbox = ["py.typed"]
