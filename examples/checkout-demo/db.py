@@ -5,6 +5,7 @@ import tempfile
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 from failure import OrderInsertError, fail_order_insert
@@ -21,7 +22,13 @@ CREATE TABLE IF NOT EXISTS orders (
     user_id TEXT NOT NULL REFERENCES users(id),
     amount INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS demo_users (
+    id TEXT PRIMARY KEY REFERENCES users(id),
+    created_at TEXT NOT NULL
+);
 """
+
+MAX_DEMO_USERS = 200
 
 
 def configure(path: Path) -> None:
@@ -82,3 +89,48 @@ def insert_order(conn: sqlite3.Connection, user_id: str, amount: int) -> None:
         "INSERT INTO orders (id, user_id, amount) VALUES (?, ?, ?)",
         (str(uuid.uuid4()), user_id, amount),
     )
+
+
+def _delete_users(conn: sqlite3.Connection, ids: list[str]) -> None:
+    """Delete Demo_Users `ids` (orders, demo_users, users) without committing."""
+    rows = [(i,) for i in ids if i != SEED_USER_ID]  # seeded user is never deletable
+    conn.executemany("DELETE FROM orders WHERE user_id = ?", rows)
+    conn.executemany("DELETE FROM demo_users WHERE id = ?", rows)
+    conn.executemany("DELETE FROM users WHERE id = ?", rows)
+
+
+def create_demo_user(balance: int = 500_000) -> str:
+    """Insert a Demo_User; prune the oldest beyond MAX_DEMO_USERS; one commit."""
+    user_id = str(uuid.uuid4())
+    created_at = datetime.now(UTC).isoformat()
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO users (id, balance) VALUES (?, ?)", (user_id, balance)
+        )
+        conn.execute(
+            "INSERT INTO demo_users (id, created_at) VALUES (?, ?)",
+            (user_id, created_at),
+        )
+        # rowid is insertion order, so pruning is deterministic.
+        stale = conn.execute(
+            "SELECT id FROM demo_users ORDER BY rowid DESC LIMIT -1 OFFSET ?",
+            (MAX_DEMO_USERS,),
+        ).fetchall()
+        _delete_users(conn, [row[0] for row in stale])
+        conn.commit()
+    return user_id
+
+
+def delete_demo_user(user_id: str) -> bool:
+    """Delete one Demo_User and its orders; False if user_id is not a Demo_User."""
+    if user_id == SEED_USER_ID:
+        return False
+    with connect() as conn:
+        found = conn.execute(
+            "SELECT 1 FROM demo_users WHERE id = ?", (user_id,)
+        ).fetchone()
+        if found is None:
+            return False
+        _delete_users(conn, [user_id])
+        conn.commit()
+    return True

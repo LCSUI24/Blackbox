@@ -11,11 +11,13 @@ from api.database import make_engine, make_sessionmaker
 from api.errors import install_error_handlers
 from api.ingestion import router as ingestion_router
 from api.limits import RateLimiter
+from api.reads import router as reads_router
 from api.retention import run_hourly
 
 # No project-creation route (R11.13).
 api_v1 = APIRouter(prefix="/api/v1")
 api_v1.include_router(ingestion_router)
+api_v1.include_router(reads_router)
 
 
 @asynccontextmanager

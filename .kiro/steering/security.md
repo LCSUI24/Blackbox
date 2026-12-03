@@ -54,10 +54,11 @@ inclusion: always
 - Provisioning: the API upserts one project at startup from
   `BLACKBOX_BOOTSTRAP_PROJECT_NAME` and `BLACKBOX_BOOTSTRAP_PROJECT_KEY`.
   There is no public endpoint for creating projects.
+- Reads use a separate per-project read key (`bbr_`, stored as SHA-256 in `projects.read_key_hash`). A read key cannot ingest and an ingestion key cannot read. The dashboard holds the read key in server-only env and never sends any key to the browser.
 - Ownership: every query filters by the authenticated `project_id`.
   Composite foreign keys make cross-project references impossible at the
   database level as well.
-- `POST /demo/trigger` (later spec) uses an isolated synthetic project and
+- `POST /demo/trigger` (checkout-demo, enabled only by `CHECKOUT_DEMO_ENABLED=true`) creates a fresh synthetic demo user per session in the demo SQLite, writes telemetry through the normal SDK and collector, and
   cannot read other projects' data.
 
 ## Limits
@@ -73,7 +74,7 @@ inclusion: always
 | Telemetry retention | 7 days; an hourly task in the API hard-deletes traces (with their events and incidents) whose last event is older than 7 days |
 | AI calls per project per 24 h | 50 (then rule fallback) |
 | Replay jobs per project per 24 h | 20 |
-| `POST /demo/trigger` per IP per hour | 5 |
+| `POST /demo/trigger` per client IP per hour (dashboard BFF) | 20 (configurable) |
 
 shortcut: the rate limiter is in-process, so it is per API replica. That is
 fine for a single-replica demo; move it to PostgreSQL if the API scales out.

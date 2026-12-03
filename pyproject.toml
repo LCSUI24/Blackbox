@@ -3,7 +3,7 @@
 [tool.ruff]
 line-length = 88
 target-version = "py312"
-extend-exclude = [".kiro", "docs"]      # vendored skill scripts and prose, not our code
+extend-exclude = [".kiro", "docs", "apps/dashboard", "node_modules"]  # not our Python
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "UP", "S", "B"]

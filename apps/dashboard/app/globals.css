@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+/* Flight-recorder tokens; values and contrast ratios are fixed in design.md. */
+@theme {
+  --color-canvas: #0B0D10;        /* page background */
+  --color-surface: #13161B;       /* panes, table body */
+  --color-raised: #1B1F26;        /* headers, inputs, hovered rows */
+  --color-line: #2B313B;          /* decorative dividers only */
+  --color-control: #646D7B;       /* input and button borders (component boundary) */
+  --color-fg: #E7E9EC;            /* body text */
+  --color-fg-muted: #A1A8B3;      /* secondary text */
+  --color-fg-subtle: #8B939E;     /* tertiary text, placeholders */
+  --color-brand: #FF7A1A;         /* brand mark, selection, focus, primary button */
+  --color-brand-tint: #2A1A0C;    /* selected timeline row */
+  --color-ok: #3FB950;            /* 2xx, complete */
+  --color-ok-tint: #0F2417;
+  --color-warn: #E3B341;          /* 4xx, incomplete, anomalies */
+  --color-warn-tint: #2A2210;
+  --color-incident: #FF6B6B;      /* 5xx, incident triggers */
+  --color-incident-tint: #2A1416;
+  --color-info: #58A6FF;          /* 3xx, out-of-order note, truncation note */
+  --color-info-tint: #0E1D33;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+}

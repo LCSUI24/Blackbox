@@ -1,4 +1,4 @@
-# capture-and-ingestion services only: db, api, checkout-demo.
+# Services: db, api, checkout-demo, dashboard.
 # No service mounts the Docker socket.
 services:
   db:
@@ -23,8 +23,12 @@ services:
     command: sh -c "alembic upgrade head && exec uvicorn api.main:app --host 0.0.0.0 --port 8000"
     environment:
       BLACKBOX_DATABASE_URL: ${BLACKBOX_DATABASE_URL:?set in .env}
-      BLACKBOX_BOOTSTRAP_PROJECT_NAME: ${BLACKBOX_BOOTSTRAP_PROJECT_NAME:-checkout-demo}
+      # Dedicated public demo project (Req 20.6).
+      BLACKBOX_BOOTSTRAP_PROJECT_NAME: blackbox-demo
+      BLACKBOX_BOOTSTRAP_PROJECT_IS_DEMO: "true"
       BLACKBOX_BOOTSTRAP_PROJECT_KEY: ${BLACKBOX_BOOTSTRAP_PROJECT_KEY:?set in .env}
+      BLACKBOX_BOOTSTRAP_READ_KEY: ${BLACKBOX_BOOTSTRAP_READ_KEY:?set in .env}
+    # Published for local SDK/API use; plain HTTP, so put HTTPS in front outside local dev.
     ports: ["8000:8000"]
     networks: [internal, public]
     depends_on:
@@ -37,13 +41,28 @@ services:
       dockerfile: examples/checkout-demo/Dockerfile
     environment:
       CHECKOUT_VARIANT: ${CHECKOUT_VARIANT:-buggy}  # buggy | fixed
+      CHECKOUT_DEMO_ENABLED: "true"
       # Plain HTTP is allowed only here, on the internal Compose network.
       SDK_COLLECTOR_URL: http://api:8000
       SDK_ALLOW_INSECURE_HTTP: "true"
       SDK_PROJECT_KEY: ${SDK_PROJECT_KEY:?set in .env}
-    ports: ["8001:8001"]
-    networks: [internal, public]
+    # No published port: reachable only from the dashboard BFF over `internal` (Req 20.2).
+    networks: [internal]
     depends_on: [api]
+
+  dashboard:
+    build:
+      context: apps/dashboard
+    environment:
+      DASHBOARD_MODE: public-demo
+      DASHBOARD_API_URL: http://api:8000
+      DASHBOARD_API_READ_KEY: ${DASHBOARD_API_READ_KEY:?set in .env}
+      DASHBOARD_DEMO_URL: http://checkout-demo:8001
+      DASHBOARD_DEMO_RATE_LIMIT_PER_HOUR: ${DASHBOARD_DEMO_RATE_LIMIT_PER_HOUR:-20}
+      DASHBOARD_TRUST_PROXY: ${DASHBOARD_TRUST_PROXY:-false}
+    ports: ["3000:3000"]
+    networks: [internal, public]
+    depends_on: [api, checkout-demo]
 
 networks:
   internal:

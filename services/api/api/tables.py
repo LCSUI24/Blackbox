@@ -1,6 +1,7 @@
-"""SQLAlchemy Core tables. Must mirror alembic/versions/0001 (the source of truth)."""
+"""SQLAlchemy Core tables. Must mirror alembic/versions/ (the source of truth)."""
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Column,
     ForeignKey,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    false,
     func,
     text,
 )
@@ -32,6 +34,12 @@ projects = Table(
     Column("name", Text, nullable=False, unique=True),
     Column("key_hash", Text, nullable=False, unique=True),
     Column("created_at", _TZ, nullable=False, server_default=func.now()),
+    Column("read_key_hash", Text),
+    Column("is_demo", Boolean, nullable=False, server_default=false()),
+    UniqueConstraint("read_key_hash", name="uq_projects_read_key_hash"),
+    CheckConstraint(
+        "read_key_hash IS DISTINCT FROM key_hash", name="ck_projects_keys_differ"
+    ),
 )
 
 traces = Table(
@@ -56,6 +64,12 @@ traces = Table(
     CheckConstraint("completeness IN ('complete', 'incomplete')"),
     Index("uq_traces_id", "id", unique=True),
     Index("idx_traces_last_received_at", "last_received_at"),
+)
+Index(
+    "idx_traces_list",
+    traces.c.project_id,
+    traces.c.last_received_at.desc(),
+    traces.c.id.desc(),
 )
 
 events = Table(
@@ -118,4 +132,10 @@ incidents = Table(
     ),
     CheckConstraint("status IN ('OPEN')"),
     CheckConstraint("trigger IN ('exception','http_5xx','invariant_violation')"),
+)
+Index(
+    "idx_incidents_list",
+    incidents.c.project_id,
+    incidents.c.opened_at.desc(),
+    incidents.c.id.desc(),
 )

@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from http import HTTPStatus
 from typing import Any
 
+from blackbox.redaction import is_forbidden
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -51,11 +52,22 @@ def reduce_validation_errors(errors: Sequence[Mapping[str, Any]]) -> list[Detail
     """
     details: list[Detail] = []
     for err in errors:
-        loc = [p for p in err.get("loc", ()) if p != "body"]
+        loc = list(err.get("loc", ()))
+        if loc and loc[0] in ("query", "path"):
+            loc = loc[1:]
+        else:
+            loc = [p for p in loc if p != "body"]
         event_index = None
         if len(loc) >= 2 and loc[0] == "events" and isinstance(loc[1], int):
             event_index, loc = loc[1], loc[2:]
-        field = ".".join(str(p) for p in loc) or None
+        # Extra-field names are caller-chosen, so a forbidden one is not echoed (R2.8).
+        field = (
+            ".".join(
+                "<redacted>" if isinstance(p, str) and is_forbidden(p) else str(p)
+                for p in loc
+            )
+            or None
+        )
         details.append(
             {
                 "event_index": event_index,

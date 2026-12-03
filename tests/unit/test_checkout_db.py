@@ -32,3 +32,59 @@ def test_uncommitted_work_rolls_back(checkout_db: Path) -> None:
     with db.connect() as conn:
         conn.execute("UPDATE users SET balance = 0 WHERE id = ?", (db.SEED_USER_ID,))
     assert db.read_balance(db.SEED_USER_ID) == 500_000
+
+
+def _demo_ids() -> list[str]:
+    with db.connect() as conn:
+        rows = conn.execute("SELECT id FROM demo_users ORDER BY rowid").fetchall()
+    return [r[0] for r in rows]
+
+
+def _seed_with_order() -> None:
+    with db.connect() as conn:
+        db.insert_order(conn, db.SEED_USER_ID, 150_000)
+        conn.execute(
+            "UPDATE users SET balance = 350000 WHERE id = ?", (db.SEED_USER_ID,)
+        )
+        conn.commit()
+
+
+def test_201st_demo_user_prunes_oldest(checkout_db: Path) -> None:
+    _seed_with_order()
+    ids = [db.create_demo_user() for _ in range(db.MAX_DEMO_USERS)]
+    oldest = ids[0]
+    with db.connect() as conn:
+        db.insert_order(conn, oldest, 150_000)
+        conn.commit()
+    assert db.count_orders(oldest) == 1
+
+    newest = db.create_demo_user()
+
+    assert _demo_ids() == [*ids[1:], newest]
+    assert db.count_orders(oldest) == 0
+    with pytest.raises(LookupError):
+        db.read_balance(oldest)
+    assert db.read_balance(newest) == 500_000
+    # seeded user untouched by pruning
+    assert db.read_balance(db.SEED_USER_ID) == 350_000
+    assert db.count_orders(db.SEED_USER_ID) == 1
+
+
+def test_delete_demo_user_refuses_non_demo_users(checkout_db: Path) -> None:
+    _seed_with_order()
+    demo = db.create_demo_user()
+    plain = db.seed_user(balance=123, user_id="00000000-0000-0000-0000-0000000000ff")
+    unknown = "00000000-0000-0000-0000-00000000dead"
+
+    for user_id in (db.SEED_USER_ID, plain, unknown):
+        assert db.delete_demo_user(user_id) is False
+
+    assert db.read_balance(db.SEED_USER_ID) == 350_000
+    assert db.count_orders(db.SEED_USER_ID) == 1
+    assert db.read_balance(plain) == 123
+    assert _demo_ids() == [demo]
+
+    assert db.delete_demo_user(demo) is True
+    assert _demo_ids() == []
+    with pytest.raises(LookupError):
+        db.read_balance(demo)

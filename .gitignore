@@ -226,6 +226,11 @@ __marimo__/
 *.db
 .venv/
 node_modules/
+.next/
+apps/dashboard/test-results/
+apps/dashboard/playwright-report/
+# Python's lib/ rule above would hide the dashboard's TypeScript modules.
+!apps/dashboard/lib/
 
 # Local third-party Kiro skills
 /.kiro/steering/ui-ux-pro-max/

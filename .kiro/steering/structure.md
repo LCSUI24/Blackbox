@@ -15,7 +15,7 @@ blackbox/
 │   │                      # security-and-release
 │   └── hooks/             # lint/test hooks on relevant edits
 ├── apps/
-│   └── dashboard/         # Next.js 14, TypeScript, Tailwind
+│   └── dashboard/         # Next.js (current stable), TypeScript, Tailwind
 ├── services/
 │   ├── api/               # FastAPI collector + incident + test + job API
 │   └── replay/
@@ -97,8 +97,8 @@ unfinished service never blocks `docker compose up`.
 |---|---|---|---|---|
 | `db` | capture-and-ingestion | none | `internal` | `postgres:16-alpine`, named volume |
 | `api` | capture-and-ingestion | 8000 | `internal` + `public` | runs `alembic upgrade head` on start in dev |
-| `checkout-demo` | capture-and-ingestion | 8001 | `internal` + `public` | `CHECKOUT_VARIANT=buggy\|fixed` |
-| `dashboard` | incident-explorer | 3000 | `public` | |
+| `checkout-demo` | capture-and-ingestion | none (internal only since incident-explorer) | `internal` | `CHECKOUT_VARIANT=buggy\|fixed`, `CHECKOUT_DEMO_ENABLED=true` in Compose |
+| `dashboard` | incident-explorer | 3000 | `internal` + `public` | Node 24 alpine, non-root; holds the read key server-side only |
 | `replay-orchestrator` | replay-and-verification | none | `internal` | DB creds, no Docker socket |
 | `replay-sandbox` | replay-and-verification | none | `network_mode: none` | no creds, read-only, tmpfs |
 

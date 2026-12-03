@@ -144,7 +144,7 @@ ingested: an `exception` event (unhandled), a `request_end` with status
 `invariant_violation`.
 
 ## Runtime versions
-Python 3.12, Node.js 20 LTS, PostgreSQL 16, pytest 8, Hypothesis 6.
+Python 3.12, Node.js 24 LTS, current stable Next.js (App Router), PostgreSQL 16, pytest 8, Hypothesis 6.
 
 ## P0 dependency blocklist
 Redis, Kafka, RabbitMQ, Celery, OpenTelemetry SDK, React Flow, Docker

@@ -7,6 +7,7 @@ from api.auth import require_project
 from api.errors import ApiError, install_error_handlers, reduce_validation_errors
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
+from httpx import Response
 from pydantic import BaseModel, ConfigDict
 
 SECRET = "SEEDED-SECRET-1"  # noqa: S105 - planted to prove it never comes back
@@ -37,6 +38,14 @@ def _client() -> TestClient:
     @app.get("/auth")
     async def auth(pid: Annotated[UUID, Depends(require_project)]) -> str:
         return str(pid)
+
+    @app.get("/q")
+    async def q(token: int, limit: int = 1) -> int:
+        return token + limit
+
+    @app.get("/items/{item_id}")
+    async def item(item_id: int) -> int:
+        return item_id
 
     return TestClient(app)
 
@@ -101,3 +110,51 @@ def test_auth_rejects_missing_or_wrong_scheme_before_db() -> None:
         assert r.headers["WWW-Authenticate"] == "Bearer"
         assert r.json()["error"]["code"] == "unauthorized"
         assert SECRET not in r.text
+
+
+def test_reducer_strips_query_and_path_and_redacts_forbidden() -> None:
+    errs = [
+        {"loc": ("query", "limit"), "type": "int_parsing", "input": SECRET},
+        {"loc": ("path", "item_id"), "type": "int_parsing", "input": SECRET},
+        {"loc": ("query", "token"), "type": "int_parsing", "input": SECRET},
+        {"loc": ("body", "events", 0, "access_token"), "type": "extra_forbidden"},
+    ]
+    assert reduce_validation_errors(errs) == [
+        {"event_index": None, "field": "limit", "reason": "int_parsing"},
+        {"event_index": None, "field": "item_id", "reason": "int_parsing"},
+        {"event_index": None, "field": "<redacted>", "reason": "int_parsing"},
+        {"event_index": 0, "field": "<redacted>", "reason": "extra_forbidden"},
+    ]
+
+
+def _details(r: Response) -> list[dict[str, object]]:
+    assert r.status_code == 422
+    assert SECRET not in r.text
+    details: list[dict[str, object]] = r.json()["error"]["details"]
+    return details
+
+
+def test_query_and_path_422_fields() -> None:
+    c = _client()
+    assert _details(c.get("/q", params={"token": 1, "limit": SECRET})) == [
+        {"event_index": None, "field": "limit", "reason": "int_parsing"}
+    ]
+    assert _details(c.get("/q", params={"token": SECRET})) == [
+        {"event_index": None, "field": "<redacted>", "reason": "int_parsing"}
+    ]
+    assert _details(c.get(f"/items/{SECRET}")) == [
+        {"event_index": None, "field": "item_id", "reason": "int_parsing"}
+    ]
+
+
+def test_forbidden_body_field_names_redacted() -> None:
+    c = _client()
+    r = c.post("/batch", json={"events": [], "api_key": SECRET})
+    assert _details(r) == [
+        {"event_index": None, "field": "<redacted>", "reason": "extra_forbidden"}
+    ]
+    r = c.post("/batch", json={"events": [{"sequence": 1, "access_token": SECRET}]})
+    assert _details(r) == [
+        {"event_index": 0, "field": "<redacted>", "reason": "extra_forbidden"}
+    ]
+    assert "api_key" not in r.text and "access_token" not in r.text

@@ -27,6 +27,7 @@ DEFAULT_SEC_DB_URL = (
 )
 FIXED_NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 KEY_A = "bbk_test_0000000000000000000000000000000000000000000"
+READ_KEY_A = "bbr_test_0000000000000000000000000000000000000000000"
 
 
 class FixedClock:
@@ -78,10 +79,12 @@ def sec_engine(sec_url: str) -> Iterator[AsyncEngine]:
 def sec_client(
     sec_engine: AsyncEngine, sec_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[TestClient]:
-    """Real app on real PostgreSQL with project A bootstrapped from `KEY_A`."""
+    """Real app on real PostgreSQL with project A bootstrapped from `KEY_A` and
+    `READ_KEY_A`."""
     monkeypatch.setenv("BLACKBOX_DATABASE_URL", sec_url)
     monkeypatch.setenv("BLACKBOX_BOOTSTRAP_PROJECT_NAME", "project-a")
     monkeypatch.setenv("BLACKBOX_BOOTSTRAP_PROJECT_KEY", KEY_A)
+    monkeypatch.setenv("BLACKBOX_BOOTSTRAP_READ_KEY", READ_KEY_A)
     monkeypatch.setenv("BLACKBOX_RETENTION_ENABLED", "false")
     with TestClient(create_app(clock=FixedClock())) as client:
         yield client
