@@ -4,7 +4,7 @@ Task 13.4 appends ``/api/v1/traces``. ``{trace_id}``/``{incident_id}`` are fille
 per test.
 """
 
-LIST_ENDPOINTS = ["/api/v1/overview", "/api/v1/incidents"]
+LIST_ENDPOINTS = ["/api/v1/overview", "/api/v1/overview/activity", "/api/v1/incidents"]
 TRACE_ENDPOINTS = [
     "/api/v1/traces/{trace_id}",
     "/api/v1/traces/{trace_id}/events",

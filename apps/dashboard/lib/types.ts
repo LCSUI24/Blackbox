@@ -85,6 +85,40 @@ export type Overview = {
   latest_event_at: string | null;
 };
 
+// GET /api/v1/overview/activity (visual-redesign design.md)
+export type Range = "24h" | "7d";
+export type Point = { t: string; count: number };
+export type LatencyPoint = {
+  t: string;
+  p50: number | null;
+  p95: number | null;
+  count: number;
+};
+export type StatusClassCounts = {
+  "1xx": number;
+  "2xx": number;
+  "3xx": number;
+  "4xx": number;
+  "5xx": number;
+  none: number;
+};
+export type VerdictCounts = Record<Verdict, number>;
+export type Activity = {
+  range: Range;
+  bucket_seconds: number;
+  start: string;
+  end: string;
+  requests: Point[];
+  incidents: Point[];
+  traces_total: number;
+  incidents_total: number;
+  traces_with_incident: number;
+  status_classes: StatusClassCounts;
+  latency: LatencyPoint[];
+  latency_overall: LatencyPoint;
+  verdicts: VerdictCounts;
+};
+
 // Demo_Service (examples/checkout-demo/demo.py)
 export type Scenario = "success" | "failure";
 export type Variant = "buggy" | "fixed";

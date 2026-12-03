@@ -1,0 +1,175 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Backend Activity_API": [
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796293919072
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796293987874
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796295157967
+      }
+    ],
+    "2. Typed activity client": [
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796293919127
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796293988855
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796295158188
+      }
+    ],
+    "3. Tokens, primitives, shell and shared helpers": [
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796293919186
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796293989262
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796295158337
+      }
+    ],
+    "4. Charts module": [
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796293919259
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796295192743
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796300936956
+      }
+    ],
+    "5. Incident list": [
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796293919318
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796295193768
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796299838371
+      }
+    ],
+    "6. Rewind": [
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796293919381
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796295194250
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796299838675
+      }
+    ],
+    "7. Investigation and verification": [
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796293919438
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796295195762
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796299839068
+      }
+    ],
+    "8. Playground": [
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796293919504
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796295195934
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796300937093
+      }
+    ],
+    "9. Overview page": [
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796293919580
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796300974180
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796304228212
+      }
+    ],
+    "10. Final verification, screenshots and docs": [
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796293919645
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796304228449
+      },
+      {
+        "executionId": "15194a2f-5b98-44cc-a319-d860549a87a8",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796306995935
+      }
+    ]
+  }
+}

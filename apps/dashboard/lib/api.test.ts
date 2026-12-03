@@ -40,6 +40,19 @@ describe("api client", () => {
     );
   });
 
+  it("fetches activity for a range with the bearer header", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(200, {}));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await api.activity("7d");
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://api:8000/api/v1/overview/activity?range=7d");
+    expect((init.headers as Record<string, string>).authorization).toBe(
+      `Bearer ${READ_KEY}`,
+    );
+  });
+
   it("does not send the read key to the demo service", async () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchMock);

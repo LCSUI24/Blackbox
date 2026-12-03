@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { expect, test } from "vitest";
 
-import { fieldDiff } from "./diff";
+import { detectCorruption, fieldDiff } from "./diff";
 
 type Obj = Record<string, unknown>;
 
@@ -77,4 +77,53 @@ test("prop_field_diff (Property 7: CP-7 Field Diff Correctness)", () => {
     }),
     { numRuns: 200 },
   );
+});
+
+// Feature: visual-redesign, Property 5: State-corruption detection is exact.
+const balanceArb = fc.oneof(
+  fc.integer({ min: -1_000_000, max: 1_000_000 }),
+  fc.double(),
+  fc.constantFrom("500000", null, true, [500000]),
+);
+const countArb = fc.oneof(fc.nat({ max: 3 }), fc.constantFrom("0", null, [0], { n: 0 }));
+const sideArb = fc.record({ balance: balanceArb, order_count: countArb }, { requiredKeys: [] });
+// Half the pairs give post the same order_count as pre (or the same absence).
+const corruptionPairArb = fc.tuple(sideArb, sideArb, fc.boolean()).map(([pre, post, same]): [Obj, Obj] => {
+  if (!same) return [pre, post];
+  const out: Obj = { ...post };
+  delete out.order_count;
+  if (Object.hasOwn(pre, "order_count")) out.order_count = reorder(pre.order_count);
+  return [pre, out];
+});
+
+test("Feature: visual-redesign, Property 5: detectCorruption is exact", () => {
+  // **Validates: Requirements 5.3**
+  const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+  fc.assert(
+    fc.property(corruptionPairArb, ([pre, post]) => {
+      const inPre = Object.hasOwn(pre, "order_count");
+      const sameCount =
+        inPre === Object.hasOwn(post, "order_count") &&
+        (!inPre || canonical(pre.order_count) === canonical(post.order_count));
+      const a = pre.balance;
+      const b = post.balance;
+      const want = finite(a) && finite(b) && b < a && sameCount;
+      const got = detectCorruption(pre, post);
+      expect(got !== null).toBe(want);
+      if (got) expect(got).toEqual({ pre: a, post: b, difference: (a as number) - (b as number) });
+    }),
+    { numRuns: 100 },
+  );
+});
+
+test("detectCorruption examples from the checkout scenario", () => {
+  expect(detectCorruption({ balance: 500000, order_count: 0 }, { balance: 350000, order_count: 0 })).toEqual({
+    pre: 500000,
+    post: 350000,
+    difference: 150000,
+  });
+  // Success (an order was created) and the fixed variant (balance kept) are not corruption.
+  expect(detectCorruption({ balance: 500000, order_count: 0 }, { balance: 350000, order_count: 1 })).toBeNull();
+  expect(detectCorruption({ balance: 500000, order_count: 0 }, { balance: 500000, order_count: 0 })).toBeNull();
+  expect(detectCorruption({}, {})).toBeNull();
 });

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Inbox } from "lucide-react";
 import type { ReactNode } from "react";
+import { BUTTON } from "@/components/ui";
 
 export function EmptyState({
   title,
@@ -12,17 +13,16 @@ export function EmptyState({
   action?: { href: string; label: string };
 }) {
   return (
-    <section className="flex flex-col items-start gap-3 rounded-md border border-line bg-surface p-6">
+    <section className="flex flex-col items-start gap-3 rounded-md border border-dashed border-control bg-surface p-6">
       <h2 className="flex items-center gap-2 font-mono text-base font-semibold">
-        <Inbox aria-hidden="true" className="size-4 text-fg-muted" />
+        <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-md bg-raised">
+          <Inbox className="size-4 text-fg-muted" />
+        </span>
         {title}
       </h2>
-      {children ? <div className="text-fg-muted">{children}</div> : null}
+      {children ? <div className="max-w-prose text-sm text-fg-muted">{children}</div> : null}
       {action ? (
-        <Link
-          href={action.href}
-          className="rounded-md border border-control px-3 py-1.5 transition-colors duration-150 hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-        >
+        <Link href={action.href} className={BUTTON}>
           {action.label}
         </Link>
       ) : null}

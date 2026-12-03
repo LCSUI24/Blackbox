@@ -21,6 +21,7 @@ export function CompletenessBanner({
             <TriangleAlert aria-hidden="true" className="size-4" />
             Incomplete trace
           </h2>
+          <p className="mt-1">Evidence may be missing: analysis and generated tests can lack context.</p>
           <ul className="mt-1 list-disc pl-6">
             {trace.anomalies.length === 0 ? <li>no anomaly details were stored</li> : null}
             {trace.anomalies.map((a) => (

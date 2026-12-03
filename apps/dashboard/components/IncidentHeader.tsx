@@ -1,14 +1,28 @@
+import { Timer } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { StatusBadge } from "@/components/StatusBadge";
+import { CARD, FOCUS } from "@/components/ui";
 import { formatUtc, shortId } from "@/lib/format";
 import type { IncidentItem, TraceSummary } from "@/lib/types";
 
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+function Meta({ label, children, title }: { label: string; children: ReactNode; title?: string }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <dt className="font-mono text-[11px] uppercase tracking-[0.12em] text-fg-subtle">{label}</dt>
+      <dd className="break-words font-mono text-[13px] text-fg" title={title}>
+        {children}
+      </dd>
+    </div>
+  );
+}
 
 /**
- * Header for incident and trace pages (Req 12.1, 13.2, 13.3). With `incident` it shows the
- * trigger, status, invariant id and opened time; without it (trace mode) it links to the
- * trace's incident when one exists. Captured strings (method, route) render as text only.
+ * Recorder-style header for incident and trace pages (Req 12.1, 13.2, 13.3; ui-redesign 3.2;
+ * visual-redesign 5). Eyebrow: record mark and trigger (or the "Trace" title); then the
+ * `METHOD route` as the headline; then status badges and duration; then a metadata strip. Without
+ * `incident` (trace mode) it links to the trace's incident when one exists. Captured strings
+ * (method, route) render as text only.
  */
 export function IncidentHeader({
   trace,
@@ -18,53 +32,51 @@ export function IncidentHeader({
   incident?: IncidentItem;
 }) {
   return (
-    <header className="flex flex-col gap-2 rounded-md border border-line bg-surface p-4">
+    <header className={`relative flex flex-col gap-4 overflow-hidden p-4 md:p-5 ${CARD}`}>
+      {/* Accent edge: incident tone for incidents, brand for plain traces. */}
+      <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-0.5 ${incident ? "bg-incident" : "bg-brand"}`} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span aria-hidden="true" className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-fg-subtle">
+          <span className={`size-2 rounded-full ${incident ? "bg-incident" : "bg-brand"}`} />
+          Recorded
+        </span>
         {incident ? (
           <>
             <StatusBadge kind="trigger" value={incident.trigger} />
-            <span className="font-mono text-xs font-medium text-fg-muted">{incident.status}</span>
+            <span className="rounded-md border border-line-strong px-1.5 py-0.5 font-mono text-xs font-medium text-fg-muted">
+              {incident.status}
+            </span>
           </>
         ) : (
-          <h1 className="font-mono text-base font-semibold">Trace</h1>
+          <h1 className="font-mono text-sm font-semibold uppercase tracking-[0.12em] text-brand">Trace</h1>
         )}
-        <span className="break-all font-mono">
-          {trace.method ?? "—"} {trace.route ?? "—"}
-        </span>
+      </div>
+      <p className="min-w-0 break-all font-mono text-xl font-semibold tracking-tight text-fg md:text-2xl">
+        {trace.method ?? "—"} {trace.route ?? "—"}
+      </p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <StatusBadge kind="status" value={trace.status_code ?? trace.status} />
         <StatusBadge kind="completeness" value={trace.completeness} />
-        <span className="font-mono tabular-nums text-fg-muted">
+        <span className="inline-flex items-center gap-1.5 font-mono text-xs tabular-nums text-fg-muted">
+          <Timer aria-hidden="true" className="size-3.5" />
           {trace.duration_ms === null ? "— ms" : `${trace.duration_ms} ms`}
         </span>
       </div>
-      <dl className="flex flex-wrap gap-x-6 gap-y-1 text-fg-muted">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-md border border-line bg-sunken p-3 md:grid-cols-4">
         {incident ? (
           <>
-            <div className="flex gap-1.5">
-              <dt>Opened</dt>
-              <dd className="font-mono text-fg">{formatUtc(incident.opened_at)}</dd>
-            </div>
-            <div className="flex gap-1.5">
-              <dt>Invariant</dt>
-              <dd className="break-all font-mono text-fg">{incident.invariant_id ?? "—"}</dd>
-            </div>
+            <Meta label="Opened">{formatUtc(incident.opened_at)}</Meta>
+            <Meta label="Invariant">{incident.invariant_id ?? "—"}</Meta>
           </>
         ) : (
-          <div className="flex gap-1.5">
-            <dt>Last received</dt>
-            <dd className="font-mono text-fg">{formatUtc(trace.last_received_at)}</dd>
-          </div>
+          <Meta label="Last received">{formatUtc(trace.last_received_at)}</Meta>
         )}
-        <div className="flex gap-1.5">
-          <dt>Trace</dt>
-          <dd className="font-mono text-fg" title={trace.id}>
-            {shortId(trace.id)}
-          </dd>
-        </div>
-        <div className="flex gap-1.5">
-          <dt>Events</dt>
-          <dd className="font-mono tabular-nums text-fg">{trace.event_count}</dd>
-        </div>
+        <Meta label="Trace" title={trace.id}>
+          {shortId(trace.id)}
+        </Meta>
+        <Meta label="Events">
+          <span className="tabular-nums">{trace.event_count}</span>
+        </Meta>
       </dl>
       {!incident && trace.incident_id ? (
         <Link

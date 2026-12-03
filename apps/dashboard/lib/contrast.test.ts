@@ -39,13 +39,23 @@ const PAIRS: [string, string, number, number][] = [
   ["info", "canvas", 4.5, 7.7], ["info", "surface", 4.5, 7.18], ["info", "raised", 4.5, 6.54],
   ["control", "canvas", 3, 3.72], ["control", "surface", 3, 3.47], ["control", "raised", 3, 3.16],
   ["canvas", "brand", 4.5, 7.46],
+  ["canvas", "brand-hover", 4.5, 8.69],
+  ["brand-hover", "surface", 3, 8.1],
   ["fg", "brand-tint", 4.5, 13.79],
   ["brand", "brand-tint", 3, 6.43],
   ["incident", "incident-tint", 4.5, 6.25],
   ["fg", "incident-tint", 4.5, 14.27],
+  ["fg", "ok-tint", 4.5, 13.44], ["fg", "warn-tint", 4.5, 12.94],
+  ["fg-muted", "ok-tint", 4.5, 6.82], ["fg-muted", "warn-tint", 4.5, 6.57], ["fg-muted", "incident-tint", 4.5, 7.25],
   ["ok", "ok-tint", 4.5, 6.43],
   ["warn", "warn-tint", 4.5, 8.08],
   ["info", "info-tint", 4.5, 6.69],
+  // visual-redesign layered surfaces
+  ["fg", "sunken", 4.5, 16.38], ["fg-muted", "sunken", 4.5, 8.32], ["fg-subtle", "sunken", 4.5, 6.42],
+  ["brand", "sunken", 3, 7.64], ["ok", "sunken", 4.5, 7.84], ["warn", "sunken", 4.5, 10.24],
+  ["incident", "sunken", 4.5, 7.18], ["info", "sunken", 4.5, 7.89],
+  ["fg", "overlay", 4.5, 12.13], ["fg-muted", "overlay", 4.5, 6.16],
+  ["canvas", "brand-press", 4.5, 6.02],
 ];
 
 describe("design token contrast (WCAG 2.x)", () => {

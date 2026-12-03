@@ -1,30 +1,50 @@
 "use client";
-
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
-import { Download, FlaskConical, Play, Sparkles } from "lucide-react";
+import { useState } from "react";
+import {
+  ArrowUpRight,
+  CircleCheck,
+  FlaskConical,
+  Lightbulb,
+  ListChecks,
+  Loader2,
+  Scale,
+  Sparkles,
+  type LucideIcon,
+} from "lucide-react";
+import { CodeBlock } from "@/components/CodeBlock";
 import { ErrorState } from "@/components/ErrorState";
-import { StatusBadge } from "@/components/StatusBadge";
+import { BUTTON, BUTTON_PRIMARY, FOCUS, Panel } from "@/components/ui";
+import { Field, GRID, HASH, VerificationPanel } from "@/components/VerificationPanel";
 import { analyzeIncident, generateTest, verifyTest } from "@/lib/bff";
-import { formatUtc } from "@/lib/format";
-import type { ErrorBody, Investigation, Result, Run, TestArtifact } from "@/lib/types";
-
+import type { Analysis, ErrorBody, Investigation, Result, TestArtifact } from "@/lib/types";
 // The only invariant the API accepts in P0 (checkout_v1); text matches the API's invariant_text.
 const INVARIANT_ID = "failed_checkout_keeps_balance";
 const INVARIANT_TEXT = "A failed checkout leaves balance and order count unchanged";
-
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
-const BUTTON = `inline-flex items-center gap-2 self-start rounded-md border border-control bg-raised px-3 py-1.5 transition-colors duration-150 hover:bg-surface disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`;
-const HASH = "break-all font-mono text-[13px]";
-
+const EYEBROW = "font-mono text-xs font-medium uppercase tracking-[0.14em] text-fg-subtle";
 export type Action = "analyze" | "generate" | "verify";
 export type ActionError = { action: Action; code: string; message: string };
-
+export type StepState = "done" | "current" | "pending";
+// Hints never use verdict wording: the page may not claim a result before a verification exists.
+const STEPS = [
+  { name: "Analyze", hint: "Evidence-based hypothesis from the trace" },
+  { name: "Approve", hint: "Confirm the invariant the test asserts" },
+  { name: "Generate", hint: "Render the pytest and its fixture" },
+  { name: "Verify", hint: "Runs the test on both code versions" },
+] as const;
+/** Per-step state in STEPS order: done by data, current = first not done, rest pending. */
+export function stepState(
+  inv: Pick<Investigation, "analysis" | "test" | "verification">,
+  approved: boolean,
+): StepState[] {
+  const done = [inv.analysis !== null, approved || inv.test !== null, inv.test !== null, inv.verification !== null];
+  const cur = done.indexOf(false);
+  return done.map((d, i) => (d ? "done" : i === cur ? "current" : "pending"));
+}
 /** Sends the generate request only when the invariant is approved (Req 6.4). */
 export function requestTest(incidentId: string, approved: boolean): Promise<Result<TestArtifact>> | null {
   return approved ? generateTest(incidentId, { invariant_id: INVARIANT_ID, approved: true }) : null;
 }
-
 /** Same filename as the API export (`GET /tests/{id}/export`). */
 function download(test: TestArtifact) {
   const url = URL.createObjectURL(new Blob([test.code], { type: "text/x-python" }));
@@ -34,62 +54,167 @@ function download(test: TestArtifact) {
   a.click();
   URL.revokeObjectURL(url);
 }
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
+const STEP_CLASS: Record<StepState, string> = {
+  done: "border-line text-fg-muted",
+  current: "border-brand bg-brand-tint text-fg",
+  pending: "border-line text-fg-subtle",
+};
+const SEGMENT: Record<StepState, string> = { done: "bg-ok", current: "bg-brand", pending: "bg-overlay" };
+function Stepper({ states }: { states: StepState[] }) {
+  const cur = states.indexOf("current");
   return (
-    <section aria-label={title} className="flex min-w-0 flex-col gap-3 rounded-md border border-line bg-surface p-4">
-      <h2 className="font-mono text-sm font-semibold">{title}</h2>
-      {children}
-    </section>
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-3">
+        <p className="shrink-0 font-mono text-xs text-fg-muted tabular-nums">Step {cur === -1 ? 4 : cur + 1} of 4</p>
+        <div aria-hidden="true" className="grid flex-1 grid-cols-4 gap-1">
+          {states.map((s, i) => (
+            <span key={i} className={`h-1 rounded-full transition-colors duration-150 ${SEGMENT[s]}`} />
+          ))}
+        </div>
+      </div>
+      <ol aria-label="Investigation progress" className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        {STEPS.map((s, i) => (
+          <li
+            key={s.name}
+            aria-current={states[i] === "current" ? "step" : undefined}
+            className={`flex items-start gap-2 rounded-md border p-2 transition-colors duration-150 ${STEP_CLASS[states[i]]}`}
+          >
+            {states[i] === "done" ? (
+              <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ok" />
+            ) : (
+              <span aria-hidden="true" className="mt-0.5 w-4 shrink-0 text-center font-mono text-xs">
+                {i + 1}
+              </span>
+            )}
+            <span className="flex min-w-0 flex-col">
+              <span className="font-mono text-sm font-semibold">
+                {s.name}
+                <span className="sr-only"> ({states[i]})</span>
+              </span>
+              <span className="text-xs">{s.hint}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
+const SOURCE: Record<Analysis["source"], { Icon: LucideIcon; label: string; chip: string; card: string }> = {
+  llm: { Icon: Sparkles, label: "AI", chip: "bg-info-tint text-info", card: "border-info bg-info-tint/40" },
+  rules: { Icon: ListChecks, label: "Rule-based fallback", chip: "bg-overlay text-fg-muted", card: "border-line-strong bg-raised" },
+};
+function SourceChip({ source }: { source: Analysis["source"] }) {
+  const { Icon, label, chip } = SOURCE[source];
   return (
-    <>
-      <dt className="text-fg-muted">{label}</dt>
-      <dd className="min-w-0">{children}</dd>
-    </>
+    <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium ${chip}`}>
+      <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+      <span>{label}</span>
+    </span>
   );
 }
-
-const GRID = "grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-[max-content_1fr]";
-
-function RunCard({ title, run }: { title: string; run: Run }) {
+const LEVEL = { low: 1, medium: 2, high: 3 } as const;
+/** Three-segment indicator; the level is always text as well (Req 6.1). */
+function Confidence({ level }: { level: Analysis["confidence"] }) {
+  const n = LEVEL[level];
   return (
-    <section aria-label={title} className="flex min-w-0 flex-col gap-3 rounded-md border border-line bg-canvas p-3">
-      <h3 className="flex items-center gap-2 font-mono text-sm font-semibold">
-        {title} <StatusBadge kind="outcome" value={run.outcome} />
-      </h3>
+    <span className="flex items-center gap-2">
+      <span className="text-fg-muted">Confidence</span>
+      <span aria-hidden="true" className="flex gap-0.5">
+        {[1, 2, 3].map((i) => (
+          <span key={i} className={`h-2.5 w-5 rounded-sm ${i <= n ? "bg-fg" : "border border-line-strong bg-overlay"}`} />
+        ))}
+      </span>
+      <span className="font-mono text-[13px] font-medium">{level}</span>
+      <span className="sr-only">({n} of 3)</span>
+    </span>
+  );
+}
+function sourceNote(a: Analysis): string {
+  if (a.source === "llm") return "Model output, accepted only with evidence ids from this trace.";
+  return a.llm_attempted
+    ? "The AI analysis was unavailable or invalid, so deterministic rules produced this hypothesis."
+    : "Deterministic rules produced this hypothesis; no AI call was made.";
+}
+function AnalysisBody({ analysis, stepByEventId }: { analysis: Analysis; stepByEventId: Record<string, number> }) {
+  const known = analysis.evidence_event_ids.filter((id) => stepByEventId[id] !== undefined);
+  const unknown = analysis.evidence_event_ids.filter((id) => stepByEventId[id] === undefined);
+  return (
+    <div className="flex flex-col gap-4">
+      <article className={`flex animate-rise flex-col gap-4 rounded-lg border p-4 ${SOURCE[analysis.source].card}`}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h3 className="font-mono text-sm font-semibold">Hypothesis (evidence-based, not a confirmed diagnosis)</h3>
+          <SourceChip source={analysis.source} />
+        </div>
+        <p className="whitespace-pre-wrap break-words text-base leading-relaxed text-fg">{analysis.root_cause}</p>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line pt-3 text-sm">
+          <Confidence level={analysis.confidence} />
+          <span className="text-fg-muted">{sourceNote(analysis)}</span>
+        </div>
+      </article>
+      <div className="flex flex-col gap-2">
+        <h4 className={EYEBROW}>Evidence · recorded events</h4>
+        {known.length > 0 ? (
+          <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
+            {known.map((eid) => {
+              const step = stepByEventId[eid];
+              return (
+                <li
+                  key={eid}
+                  className="group relative flex min-w-0 items-center gap-3 rounded-md border border-line-strong bg-surface p-3 transition-colors duration-150 hover:border-brand hover:bg-raised active:bg-overlay"
+                >
+                  <span className="shrink-0 rounded bg-brand-tint px-2 py-1 font-mono text-xs font-semibold text-brand tabular-nums">
+                    Step {step + 1}
+                  </span>
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-xs text-fg-muted">Recorded event · open in rewind</span>
+                    {/* The ::after overlay makes the whole card the link target. */}
+                    <Link href={`?step=${step}`} className={`${HASH} text-fg after:absolute after:inset-0 after:rounded-md ${FOCUS}`}>
+                      {eid}
+                    </Link>
+                  </span>
+                  <ArrowUpRight aria-hidden="true" className="ml-auto size-4 shrink-0 text-fg-subtle group-hover:text-brand" />
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+        {unknown.length > 0 ? (
+          <div className="flex flex-col gap-1">
+            <p className="text-xs text-fg-muted">Not among the loaded events</p>
+            <ul className="flex flex-col gap-1 text-fg-muted">
+              {unknown.map((eid) => (
+                <li key={eid} className={HASH}>
+                  {eid}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {analysis.evidence_event_ids.length === 0 ? <p className="text-fg-muted">None</p> : null}
+      </div>
       <dl className={GRID}>
-        <Field label="Reported variant">
-          <span className="font-mono">{run.variant ?? "none"}</span>
-        </Field>
-        <Field label="Status">
-          <span className="font-mono">{run.status}</span>
-        </Field>
-        <Field label="Exit code">
-          <span className="font-mono tabular-nums">{run.exit_code ?? "—"}</span>
-        </Field>
-        <Field label="Duration">
-          <span className="font-mono tabular-nums">
-            {run.duration_ms === null ? "—" : `${run.duration_ms} ms`}
-          </span>
-        </Field>
-        <Field label="code_sha256 buggy">
-          <span className={HASH}>{run.code_sha256?.buggy ?? "—"}</span>
-        </Field>
-        <Field label="code_sha256 fixed">
-          <span className={HASH}>{run.code_sha256?.fixed ?? "—"}</span>
+        <Field label="Missing context">
+          {analysis.missing_context.length === 0 ? (
+            "None"
+          ) : (
+            <ul className="flex list-disc flex-col gap-1 pl-4">
+              {analysis.missing_context.map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
+          )}
         </Field>
       </dl>
-      <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md bg-raised p-2 font-mono text-[13px]">
-        {run.output || "(no output)"}
-      </pre>
-    </section>
+      <div className="flex flex-col gap-2 rounded-lg border border-dashed border-control bg-sunken/50 p-4">
+        <div className="flex items-center gap-2">
+          <Lightbulb aria-hidden="true" className="size-4 shrink-0 text-warn" />
+          <h3 className="font-mono text-sm font-semibold">Suggested fix · Advisory, not applied</h3>
+        </div>
+        <p className="whitespace-pre-wrap break-words">{analysis.suggested_fix}</p>
+      </div>
+    </div>
   );
 }
-
 export type InvestigationViewProps = {
   inv: Investigation;
   stepByEventId: Record<string, number>;
@@ -102,91 +227,53 @@ export type InvestigationViewProps = {
   onVerify: () => void;
   onDownload: (test: TestArtifact) => void;
 };
-
-/** Presentational Investigation_Panel (Req 6.2 to 6.8). All text is React text or `<pre>`. */
+/** Presentational Investigation_Panel (Req 6.1 to 6.4). All text is React text or `<pre>`. */
 export function InvestigationView(p: InvestigationViewProps) {
   const { analysis, test, verification, replay_enabled } = p.inv;
+  const states = stepState(p.inv, p.approved);
+  // The button of the current step is the one primary action (Approve's next action is Generate).
+  const primary = (...steps: number[]) =>
+    `${steps.some((i) => states[i] === "current") ? BUTTON_PRIMARY : BUTTON} self-start`;
   const errorFor = (action: Action) =>
     p.error?.action === action ? (
       <ErrorState code={p.error.code} message={p.error.message} retry={RETRY[action](p)} />
     ) : null;
-  const verifyReason = !replay_enabled
-    ? "Replay is disabled on this host"
-    : test === null
-      ? "Generate a test first"
-      : null;
-
+  const spin = <Loader2 aria-hidden="true" className="size-4 animate-spin" />;
   return (
     <div className="flex flex-col gap-4">
-      <Section title="Analysis">
+      <Stepper states={states} />
+      <Panel title="Analysis">
         <button
           type="button"
           onClick={p.onAnalyze}
           disabled={p.busy !== null}
           aria-busy={p.busy === "analyze"}
-          className={BUTTON}
+          className={primary(0)}
         >
-          <Sparkles aria-hidden="true" className="size-4" />
+          {p.busy === "analyze" ? spin : <Sparkles aria-hidden="true" className="size-4" />}
           {p.busy === "analyze" ? "Analyzing…" : "Analyze incident"}
         </button>
         {errorFor("analyze")}
         {analysis ? (
-          <div className="flex flex-col gap-3">
-            <h3 className="font-mono text-sm font-semibold">
-              Hypothesis (evidence-based, not a confirmed diagnosis)
-            </h3>
-            <p className="whitespace-pre-wrap break-words">{analysis.root_cause}</p>
-            <dl className={GRID}>
-              <Field label="Source">{analysis.source === "llm" ? "AI" : "Rule-based fallback"}</Field>
-              <Field label="Confidence">{analysis.confidence}</Field>
-              <Field label="Evidence">
-                <ul className="flex flex-col gap-1">
-                  {analysis.evidence_event_ids.map((eid) => {
-                    const step = p.stepByEventId[eid];
-                    return (
-                      <li key={eid} className={HASH}>
-                        {step === undefined ? (
-                          eid
-                        ) : (
-                          <Link href={`?step=${step}`} className={`text-brand underline ${FOCUS}`}>
-                            {eid}
-                          </Link>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </Field>
-              <Field label="Missing context">
-                {analysis.missing_context.length === 0 ? (
-                  "None"
-                ) : (
-                  <ul className="flex list-disc flex-col gap-1 pl-4">
-                    {analysis.missing_context.map((m) => (
-                      <li key={m}>{m}</li>
-                    ))}
-                  </ul>
-                )}
-              </Field>
-            </dl>
-            <h3 className="font-mono text-sm font-semibold">Suggested fix · Advisory, not applied</h3>
-            <p className="whitespace-pre-wrap break-words">{analysis.suggested_fix}</p>
-          </div>
+          <AnalysisBody analysis={analysis} stepByEventId={p.stepByEventId} />
         ) : (
           <p className="text-fg-muted">No analysis yet.</p>
         )}
-      </Section>
-
-      <Section title="Test">
-        <p>
-          Invariant: <span className="text-fg">{test?.invariant_text ?? INVARIANT_TEXT}</span>
-        </p>
-        <label className="flex cursor-pointer items-center gap-2 self-start">
+      </Panel>
+      <Panel title="Test">
+        <div className="flex flex-col gap-1 rounded-md border border-line bg-sunken p-3">
+          <span className={`flex items-center gap-1.5 ${EYEBROW}`}>
+            <Scale aria-hidden="true" className="size-3.5 shrink-0" />
+            Invariant
+          </span>
+          <p className="text-fg">{test?.invariant_text ?? INVARIANT_TEXT}</p>
+        </div>
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 self-start md:min-h-8">
           <input
             type="checkbox"
             checked={p.approved}
             onChange={(e) => p.onApprove(e.target.checked)}
-            className={`accent-brand ${FOCUS}`}
+            className={`size-4 accent-brand ${FOCUS}`}
           />
           I approve this invariant
         </label>
@@ -195,9 +282,9 @@ export function InvestigationView(p: InvestigationViewProps) {
           onClick={p.onGenerate}
           disabled={!p.approved || p.busy !== null}
           aria-busy={p.busy === "generate"}
-          className={BUTTON}
+          className={primary(1, 2)}
         >
-          <FlaskConical aria-hidden="true" className="size-4" />
+          {p.busy === "generate" ? spin : <FlaskConical aria-hidden="true" className="size-4" />}
           {p.busy === "generate" ? "Generating…" : "Generate test"}
         </button>
         {errorFor("generate")}
@@ -214,77 +301,32 @@ export function InvestigationView(p: InvestigationViewProps) {
                 <span className={HASH}>{test.fixture_hash}</span>
               </Field>
             </dl>
-            <pre className="max-h-96 overflow-auto rounded-md bg-raised p-2 font-mono text-[13px]">
-              {test.code}
-            </pre>
-            <button type="button" onClick={() => p.onDownload(test)} className={BUTTON}>
-              <Download aria-hidden="true" className="size-4" />
-              Download
-            </button>
+            <CodeBlock code={test.code} onDownload={() => p.onDownload(test)} />
           </div>
         ) : null}
-      </Section>
-
-      <Section title="Verify">
-        <button
-          type="button"
-          onClick={p.onVerify}
-          disabled={verifyReason !== null || p.busy !== null}
-          aria-busy={p.busy === "verify"}
-          aria-describedby={verifyReason ? "verify-reason" : undefined}
-          className={BUTTON}
-        >
-          <Play aria-hidden="true" className="size-4" />
-          {p.busy === "verify" ? "Verifying… (up to 90 s)" : "Reproduce & verify"}
-        </button>
-        {verifyReason ? (
-          <p id="verify-reason" className="text-fg-muted">
-            {verifyReason}
-          </p>
-        ) : null}
-        {errorFor("verify")}
-        {verification ? (
-          <div className="flex flex-col gap-3">
-            {replay_enabled ? null : (
-              <p className="text-fg-muted">Recorded run · {formatUtc(verification.finished_at)}</p>
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge kind="verdict" value={verification.verdict} />
-              <span className="text-fg-muted">{verification.scope}</span>
-            </div>
-            <dl className={GRID}>
-              <Field label="Artifact">
-                <span className={HASH}>Applies to artifact {verification.test_artifact_id}</span>
-              </Field>
-              <Field label="test_hash">
-                <span className={HASH}>{verification.test_hash}</span>
-              </Field>
-              <Field label="fixture_hash">
-                <span className={HASH}>{verification.fixture_hash}</span>
-              </Field>
-            </dl>
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-              <RunCard title="Buggy run" run={verification.buggy} />
-              <RunCard title="Fixed run" run={verification.fixed} />
-            </div>
-          </div>
-        ) : null}
-      </Section>
+      </Panel>
+      <VerificationPanel
+        test={test}
+        verification={verification}
+        replayEnabled={replay_enabled}
+        busy={p.busy === "verify"}
+        locked={p.busy !== null}
+        current={states[3] === "current"}
+        error={errorFor("verify")}
+        onVerify={p.onVerify}
+      />
     </div>
   );
 }
-
 const RETRY: Record<Action, (p: InvestigationViewProps) => () => void> = {
   analyze: (p) => p.onAnalyze,
   generate: (p) => p.onGenerate,
   verify: (p) => p.onVerify,
 };
-
 function toError(action: Action, e: ErrorBody["error"]): ActionError {
   return { action, code: e.code, message: e.message };
 }
-
-/** Investigation_Panel: analysis, approval and test, verify (Req 6.2 to 6.8). */
+/** Investigation_Panel: analysis, approval and test, verify (Req 6.1 to 6.4, 7.1 to 7.6). */
 export function InvestigationPanel({
   incidentId,
   initial,
@@ -298,7 +340,6 @@ export function InvestigationPanel({
   const [approved, setApproved] = useState(false);
   const [busy, setBusy] = useState<Action | null>(null);
   const [error, setError] = useState<ActionError | null>(null);
-
   async function run<T>(action: Action, req: Promise<Result<T>>, apply: (d: T) => void) {
     setBusy(action);
     setError(null);
@@ -307,13 +348,11 @@ export function InvestigationPanel({
     if (r.ok) apply(r.data);
     else setError(toError(action, r.error));
   }
-
   const onGenerate = () => {
     const req = requestTest(incidentId, approved);
     // A new artifact never shows an older artifact's verdict (Req 6.1).
     if (req) void run("generate", req, (test) => setInv((s) => ({ ...s, test, verification: null })));
   };
-
   return (
     <InvestigationView
       inv={inv}

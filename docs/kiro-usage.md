@@ -95,6 +95,56 @@ Known limitations:
 - One intermittent integration-test setup error was seen once and could not
   be reproduced.
 
+### ui-redesign
+
+Prompt: final UI/UX pass on the dashboard with a Flight Recorder identity
+(graphite dark theme, recorder orange), no backend change, no new dependency,
+no mock data, existing e2e selectors kept. Spec files:
+`.kiro/specs/ui-redesign/{requirements,design,tasks}.md`; tasks executed
+through orchestrated sub-agents, design choices filtered from the
+`ui-ux-pro-max` skill through `ponytail.md`.
+
+Decisions: one new token (`--color-brand-hover`) with its contrast pairs;
+lucide icons and an in-house Python tokenizer instead of new libraries;
+trigger bars as native `<meter>` (no `style=` props); no activity chart
+because `GET /overview` has no time buckets; the screenshot spec holds the
+first trace poll so the playground result is visible before it navigates to
+the incident (the response itself is real, only delayed).
+
+Artifacts: `components/{ui,Logo,NavLinks,CodeBlock,TriggerBars}.tsx`,
+`lib/highlight.ts`, restyled pages and components, new Vitest files,
+`e2e/screenshots.spec.ts`, the screenshots above (`demo.png` removed,
+replaced by `playground.png`).
+
+Results (task 9, re-run after the polish pass: large verdict headline,
+"Failing assertion" strip, exported `VERDICT` map, full-width playground radio
+cards, content-sized order summary, `animations: "disabled"` captures):
+
+| Check | Result |
+|---|---|
+| Dashboard Vitest, `tsc --noEmit`, `eslint .`, `npm run build` | 167/167 (21 files), clean, clean, build succeeds |
+| Contrast pairs | 5 added for the verdict headline: `fg` on `ok-tint` 13.44 and `warn-tint` 12.94; `fg-muted` on `ok-tint` 6.82, `warn-tint` 6.57, `incident-tint` 7.25 |
+| `docker compose build dashboard`, `docker compose up -d` | built and started; no 429 from the demo limiter, no restart needed |
+| Playwright against Compose | 10 passed, 1 skipped (screenshots spec without `SCREENSHOTS=1`) |
+| Screenshot spec with `SCREENSHOTS=1` | 1 passed, 8 files written (adds `playground-mobile.png`), both 375 px scroll checks passed |
+
+Visual review of the re-capture: green "Verified" headline only in the
+VERIFIED banner; buggy run strip shows `AssertionError: assert 350000 ==
+500000`; stepper shows "Step 4 of 4" with no current step once verified;
+playground radio cards are equal width. No defects found, no code changed.
+
+Visual review issue found and fixed: the overview trigger bars rendered in
+Chromium's default meter colors (green fill, light grey track), because the
+UA meter gradient image painted over the token background colors. `bg-none`
+on the meter pseudo-elements fixed it (`components/TriggerBars.tsx`); bars
+now use `incident` on `raised`.
+
+Known limitations: the State pane title "State at step N" uses the 0-based
+timeline index while the rewind controls show 1-based "Step N of M" (not
+changed; it predates this spec). `trace-success.png` was not re-captured.
+The incidents list still contains the seeded `<img src=x onerror=alert(1)>`
+route from the escaping e2e test, rendered as text.
+
 ## Decisions
 
 | Decision | Reason |
@@ -140,17 +190,7 @@ Issue found at task 12: the Hypothesis strategy in
 property failed on a valid rejection. The fix was in the test generator,
 which now excludes NUL; the API is unchanged.
 
-Screenshots (synthetic demo data from the running Compose stack, no key text
-on any page):
-
-| File | Page |
-|---|---|
-| `docs/screenshots/overview.png` | `/` at 1440×900 |
-| `docs/screenshots/incidents.png` | `/incidents` at 1440 wide |
-| `docs/screenshots/incident-detail.png` | newest incident, last timeline step, 1440×900 |
-| `docs/screenshots/trace-success.png` | successful checkout trace, 1440×900 |
-| `docs/screenshots/demo.png` | `/demo` at 1440×900 |
-| `docs/screenshots/incident-mobile.png` | newest incident at 375 wide |
+Screenshots: superseded by the visual-redesign table at the end of this file.
 
 Deferred (Phase 4, not run): 13.1 incident filters and `q` search, 13.2
 filter tests, 13.3 CP-4 filter property test, 13.4 trace list API, 13.5 CP-3
@@ -161,3 +201,80 @@ polish.
 Known gap (resolved at task 14): the sidebar "Traces" link pointed to `/traces`,
 which returned 404. The link was removed; it comes back with 13.8. Trace detail
 pages (`/traces/[id]`) remain, linked from incidents and the demo.
+
+## visual-redesign (task 10: final verification, screenshots, docs)
+
+Prompt: "Execute task 10 of `.kiro/specs/visual-redesign`": run the dashboard
+and backend gates, rebuild Compose, run all Playwright specs, extend
+`e2e/screenshots.spec.ts` to desktop + mobile captures, view every PNG, fix
+visual defects (at most 3 rounds), and record the results here.
+
+Decisions:
+- The screenshot spec emulates `prefers-reduced-motion: reduce`, so Recharts
+  skips its JS draw-in, and uses `animations: "disabled"` for CSS. The overview
+  waits for a `.recharts-surface` and for zero `.skeleton` placeholders.
+- Each state is captured at 1440×900 and then at 375×812 in the same page
+  session, so the investigation and verification mobile shots show the same
+  generated test and verdict. Every mobile shot asserts
+  `scrollWidth <= clientWidth`.
+- Captures scroll to the top first. Sticky bars are drawn at the current
+  scroll offset in a full-page capture, which had put the mobile top bar in
+  the middle of the page.
+- `trace-success.png` and `incident-mobile.png` were deleted. The only
+  reference to them was the old table in this file, which this entry replaces.
+  README references no screenshots.
+
+Results:
+
+| Check | Result |
+|---|---|
+| `npx vitest run` | 22 files, 207/207 passed (also after the fixes) |
+| `npx tsc --noEmit`, `npx eslint .` | clean, clean (also after the fixes) |
+| `npm run build` | succeeds (also after the fixes) |
+| `tests/integration/test_activity.py` (test DB on 55432, `HYPOTHESIS_PROFILE=dev`) | 17 passed |
+| `tests/integration tests/security tests/unit tests/property` | 607 passed, 1 skipped (`test_llm_smoke.py`, LLM env unset), 381 s |
+| `ruff check .`, `ruff format --check .`, `mypy` | clean; 122 files formatted; no issues in 34 files |
+| `docker compose build dashboard api` | built (`npm ci` from `package-lock.json`, which pins recharts 3.11.3 and react-is 19.3.1) |
+| `npx playwright test` | 10 passed, 1 skipped (screenshots), before and after the fixes; no spec or assertion changed |
+| `SCREENSHOTS=1 npx playwright test e2e/screenshots.spec.ts` | 1 passed, 15 PNGs written |
+
+Visual defects found in round 1 and fixed in round 2:
+
+| Defect | Fix |
+|---|---|
+| The sidebar background and border ended at 900 px on every page taller than the viewport, because the sticky `h-screen` header carried the surface | `AppShell.tsx`: an outer column carries the surface and border and stretches with the page; the sticky header stays inside it |
+| The mobile top bar was drawn mid-page in long captures | The spec scrolls to the top before each capture (a capture artifact, not a product bug) |
+| State corruption figures wrapped inside their boxes ("500,00 / 0", "-150,0 / 00") in the ~300 px desktop pane | `StateCorruption.tsx`: Before and After share a row; Difference spans the full width |
+| Mobile incident header split the opened time mid-token ("13:5 / 0:06") | `IncidentHeader.tsx`: metadata uses `break-words` instead of `break-all` |
+| Last x-axis tick ("13:00", "12-03 12:00") clipped at the right edge of the area and line charts | `Charts.tsx`: right margin raised from 8 to 24 |
+| Status bars wasted about 124 px on a label gutter sized for "No recorded status" when that class was absent | `Charts.tsx`: the gutter is 40 px unless the `none` class is present |
+| The playground headphone art was pinned to the top of a tall well, leaving empty space below | `ProductIllustration.tsx`: the art is centered vertically |
+
+Screenshots (synthetic demo data from the Compose stack, one real
+failure/buggy checkout, nothing mocked):
+
+| File | Page |
+|---|---|
+| `docs/screenshots/overview.png` / `overview-mobile.png` | `/` (24 h), charts drawn |
+| `docs/screenshots/overview-7d.png` | `/?range=7d`, desktop |
+| `docs/screenshots/incidents.png` / `incidents-mobile.png` | `/incidents` |
+| `docs/screenshots/incident-detail.png` / `incident-detail-mobile.png` | the new incident at its last step, with the State corruption callout |
+| `docs/screenshots/investigation.png` / `investigation-mobile.png` | after analyze + approve + generate |
+| `docs/screenshots/verification.png` / `verification-mobile.png` | after verify, with the Verified hero |
+| `docs/screenshots/playground.png` / `playground-mobile.png` | `/demo` before checkout |
+| `docs/screenshots/playground-result.png` / `playground-result-mobile.png` | after the failed checkout, with the first `/api/traces/**` poll held |
+
+Desktop shots are 1440 wide and mobile shots 375 wide, all full page.
+
+Limitations:
+- On a shared Compose DB the charts show whatever earlier runs recorded. The
+  latency chart shows isolated dots for buckets with requests and leaves gaps
+  between them, which is the specified behavior.
+- Full-page desktop captures show the sticky sidebar content (logo, nav, the
+  "Break a checkout" card) only within the first 900 px.
+- On desktop, "Incidents by trigger" leaves empty space below its three bars
+  because its row is as tall as the Verification donut beside it. I left it
+  as is.
+- The incidents list still includes rows seeded by the escaping e2e spec.
+- I reviewed the screenshots visually. I did not run a separate automated
+  contrast or a11y scan beyond the existing a11y spec and `lib/contrast.test.ts`.

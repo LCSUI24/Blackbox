@@ -37,7 +37,7 @@ export type StatusBadgeProps =
   | { kind: "verdict"; value: Verdict }
   | { kind: "outcome"; value: Outcome };
 
-const VERDICT: Record<Verdict, { tone: Tone; Icon: LucideIcon; label: string }> = {
+export const VERDICT: Record<Verdict, { tone: Tone; Icon: LucideIcon; label: string }> = {
   VERIFIED: { tone: "ok", Icon: ShieldCheck, label: "Verified" },
   NOT_VERIFIED: { tone: "incident", Icon: ShieldX, label: "Not verified" },
   INCONCLUSIVE: { tone: "warn", Icon: CircleHelp, label: "Inconclusive" },

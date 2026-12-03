@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { ChevronRight, ChevronsLeft } from "lucide-react";
-
-const LINK =
-  "inline-flex items-center gap-1.5 rounded-md border border-control px-3 py-1.5 transition-colors duration-150 hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+import { BUTTON as LINK } from "@/components/ui";
 
 /** Keyset pager: hrefs carry the cursor in the URL (Req 11.4); null hides a link. */
 export function Pager({ firstHref, nextHref }: { firstHref: string | null; nextHref: string | null }) {

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { RotateCw, ServerCrash, TriangleAlert } from "lucide-react";
+import { BUTTON } from "@/components/ui";
 
 /**
  * Error state for pages (Req 14.2, 14.4, 9.8). `message` must be the fixed
@@ -30,21 +31,21 @@ export function ErrorState({
   return (
     <section
       role="alert"
-      className="flex flex-col items-start gap-3 rounded-md border border-incident bg-incident-tint p-6"
+      className="flex flex-col items-start gap-3 rounded-md border border-incident border-l-4 bg-incident-tint p-6"
     >
       <h2 className="flex items-center gap-2 font-mono text-base font-semibold text-incident">
-        <Icon aria-hidden="true" className="size-4" />
+        <Icon aria-hidden="true" className="size-5" />
         {title}
       </h2>
-      {message ? <p className="text-fg">{message}</p> : null}
-      <p className="text-fg-muted">
+      {message ? <p className="max-w-prose text-sm text-fg">{message}</p> : null}
+      <p className="text-sm text-fg">
         Error code: <code className="font-mono text-fg">{code}</code>
       </p>
       {misconfigured ? null : (
         <button
           type="button"
           onClick={retry ?? (() => router.refresh())}
-          className="inline-flex items-center gap-2 rounded-md border border-control bg-raised px-3 py-1.5 transition-colors duration-150 hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          className={BUTTON}
         >
           <RotateCw aria-hidden="true" className="size-4" />
           Retry

@@ -2,6 +2,7 @@ import "server-only";
 
 import { serverEnv } from "@/lib/env";
 import type {
+  Activity,
   Analysis,
   DemoReset,
   DemoTrigger,
@@ -14,6 +15,7 @@ import type {
   Investigation,
   Overview,
   Page,
+  Range,
   Result,
   StateResponse,
   TestArtifact,
@@ -107,6 +109,8 @@ const id = (v: string): string => encodeURIComponent(v);
 
 export const api = {
   overview: () => call<Overview>("api", "/overview"),
+  activity: (range: Range) =>
+    call<Activity>("api", `/overview/activity?range=${range}`),
   incidents: (params?: URLSearchParams) =>
     call<Page<IncidentItem>>("api", `/incidents${qs(params)}`),
   incident: (incidentId: string) =>

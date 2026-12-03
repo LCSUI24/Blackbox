@@ -2,6 +2,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { IncidentTable } from "@/components/IncidentTable";
 import { Pager } from "@/components/Pager";
+import { PageHeader } from "@/components/ui";
 import { api } from "@/lib/api";
 import { guard } from "@/lib/guard";
 
@@ -20,6 +21,7 @@ export default async function IncidentsPage({ searchParams }: { searchParams: Se
   if (cursor !== undefined) params.set("cursor", cursor);
 
   const page = await api.incidents(params);
+  const now = new Date(); // one anchor for every relative time on this render
   let body;
   if (!page.ok) {
     body = <ErrorState code={page.error.code} message={page.error.message} />;
@@ -38,7 +40,7 @@ export default async function IncidentsPage({ searchParams }: { searchParams: Se
     const next = page.data.next_cursor;
     body = (
       <>
-        <IncidentTable items={page.data.items} />
+        <IncidentTable items={page.data.items} now={now} />
         <Pager
           firstHref={cursor !== undefined ? "/incidents" : null}
           nextHref={next !== null ? `/incidents?${new URLSearchParams({ cursor: next })}` : null}
@@ -48,8 +50,20 @@ export default async function IncidentsPage({ searchParams }: { searchParams: Se
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="font-mono text-xl font-semibold">Incidents</h1>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        eyebrow={
+          page.ok ? (
+            <>
+              Incidents
+              <span className="tabular-nums text-fg-muted">· {page.data.items.length} on this page</span>
+            </>
+          ) : (
+            "Incidents"
+          )
+        }
+        title="Incidents"
+      />
       {body}
     </div>
   );

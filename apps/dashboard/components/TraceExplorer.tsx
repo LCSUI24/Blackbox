@@ -1,21 +1,22 @@
 "use client";
 
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useMemo, useState, type KeyboardEvent } from "react";
 import { EventInspector } from "@/components/EventInspector";
 import { RewindControls } from "@/components/RewindControls";
+import { StateCorruption } from "@/components/StateCorruption";
 import { StateDiff } from "@/components/StateDiff";
 import { Timeline } from "@/components/Timeline";
-import { clampStep, parseStep, snapshotsFromEvents, stateAtStep, stepForKey } from "@/lib/rewind";
+import { Panel } from "@/components/ui";
+import {
+  clampStep,
+  formatOffset,
+  offsetsMs,
+  parseStep,
+  snapshotsFromEvents,
+  stateAtStep,
+  stepForKey,
+} from "@/lib/rewind";
 import type { EventView } from "@/lib/types";
-
-function Pane({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="flex min-w-0 flex-col gap-3 rounded-md border border-line bg-surface p-4">
-      <h2 className="font-mono text-sm font-semibold">{title}</h2>
-      {children}
-    </section>
-  );
-}
 
 /**
  * Three-pane rewind view (Req 12.2–12.6, 12.10, 12.11, 12.13, 12.14). Snapshots come from the
@@ -30,6 +31,8 @@ export function TraceExplorer({
 }) {
   const n = events.length;
   const snapshots = useMemo(() => snapshotsFromEvents(events), [events]);
+  const offsets = useMemo(() => offsetsMs(events), [events]);
+  const types = useMemo(() => events.map((e) => e.type), [events]);
   const [step, setStep] = useState<number | null>(() => parseStep(rawStep, n));
 
   const select = (next: number | null) => {
@@ -51,30 +54,45 @@ export function TraceExplorer({
   };
 
   const event = step === null ? null : events[step];
-  const valueText = event ? `Step ${step} of ${n - 1}, ${event.type} ${event.operation}` : "No steps";
+  const offset = step === null ? null : (offsets[step] ?? null);
+  const snapshot = stateAtStep(snapshots, step);
+  // Display_Step is 1-based everywhere it is shown; `step`, `?step=` and onSelect stay 0-based.
+  const shown = step === null ? null : step + 1;
+  const valueText =
+    event && shown !== null ? `Step ${shown} of ${n}, ${event.type} ${event.operation}` : "No steps";
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-      <section
-        aria-label="Timeline"
+      <Panel
+        title="Timeline"
         role="group"
         onKeyDown={onKeyDown}
-        className="flex min-w-0 flex-col gap-3 rounded-md border border-line bg-surface p-4"
+        actions={<span className="font-mono text-xs tabular-nums text-fg-subtle">{n} events</span>}
       >
-        <h2 className="font-mono text-sm font-semibold">Timeline</h2>
-        <RewindControls step={step} n={n} valueText={valueText} onSelect={select} />
+        <RewindControls
+          step={step}
+          types={types}
+          offset={formatOffset(offset)}
+          valueText={valueText}
+          onSelect={select}
+        />
         {n === 0 ? (
           <p className="text-fg-muted">No events recorded for this trace</p>
         ) : (
-          <Timeline events={events} step={step} onSelect={select} />
+          <Timeline events={events} offsets={offsets} step={step} onSelect={select} />
         )}
-      </section>
-      <Pane title="Event">
-        <EventInspector event={event} />
-      </Pane>
-      <Pane title={step === null ? "State" : `State at step ${step}`}>
-        <StateDiff snapshot={stateAtStep(snapshots, step)} />
-      </Pane>
+      </Panel>
+      <Panel title="Event">
+        <EventInspector event={event} step={step} offsetMs={offset} />
+      </Panel>
+      {/* The region name keeps the "State" prefix the e2e specs and screen readers rely on. */}
+      <Panel
+        title={shown === null ? "State" : `Recorded state at step ${shown}`}
+        label={shown === null ? "State" : `State: recorded at step ${shown}`}
+      >
+        <StateCorruption snapshot={snapshot} />
+        <StateDiff snapshot={snapshot} />
+      </Panel>
     </div>
   );
 }

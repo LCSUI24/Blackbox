@@ -49,6 +49,24 @@ export function parseStep(raw: string | string[] | null | undefined, n: number):
   return clampStep(Number(raw.trim()), n);
 }
 
+/**
+ * Each event's delta in whole ms from the first event's `recorded_at` (Req 5.2); `null` where
+ * either timestamp is unparsable. Uses only recorded timestamps, never wall-clock time.
+ */
+export function offsetsMs(events: readonly { recorded_at: string }[]): (number | null)[] {
+  const t0 = events.length ? Date.parse(events[0].recorded_at) : Number.NaN;
+  return events.map((e) => {
+    const d = Date.parse(e.recorded_at) - t0;
+    return Number.isNaN(d) ? null : Math.round(d);
+  });
+}
+
+/** 9 → "+9 ms", -3 → "−3 ms", null → "—". */
+export function formatOffset(ms: number | null): string {
+  if (ms === null) return "—";
+  return `${ms < 0 ? "−" : "+"}${Math.abs(ms).toLocaleString("en-US")} ms`;
+}
+
 const REWIND_KEYS = new Set(["ArrowLeft", "ArrowRight", "Home", "End"]);
 
 /**

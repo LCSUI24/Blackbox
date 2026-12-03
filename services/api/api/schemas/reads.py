@@ -135,6 +135,58 @@ class TraceQuery(BaseModel):
     has_incident: bool | None = None
 
 
+Range = Literal["24h", "7d"]
+
+
+class ActivityQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    range: Range = "24h"
+
+
+class Point(BaseModel):
+    t: AwareDatetime
+    count: int
+
+
+class LatencyPoint(BaseModel):
+    t: AwareDatetime
+    p50: float | None
+    p95: float | None
+    count: int
+
+
+class StatusClassCounts(BaseModel):
+    x1xx: int = Field(alias="1xx")
+    x2xx: int = Field(alias="2xx")
+    x3xx: int = Field(alias="3xx")
+    x4xx: int = Field(alias="4xx")
+    x5xx: int = Field(alias="5xx")
+    none: int
+
+
+class VerdictCounts(BaseModel):
+    VERIFIED: int
+    NOT_VERIFIED: int
+    INCONCLUSIVE: int
+
+
+class Activity(BaseModel):
+    range: Range
+    bucket_seconds: int
+    start: AwareDatetime
+    end: AwareDatetime
+    requests: list[Point]
+    incidents: list[Point]
+    traces_total: int
+    incidents_total: int
+    traces_with_incident: int
+    status_classes: StatusClassCounts
+    latency: list[LatencyPoint]
+    latency_overall: LatencyPoint
+    verdicts: VerdictCounts
+
+
 class NoQuery(BaseModel):
     """Endpoints without query parameters: any parameter is unknown."""
 

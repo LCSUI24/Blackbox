@@ -43,3 +43,24 @@ export function fieldDiff(
     return { field, pre: pre[field], post: post[field], change };
   });
 }
+
+export type Corruption = { pre: number; post: number; difference: number };
+
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/**
+ * Balance went down while `order_count` did not change (equal, or absent on both sides), from
+ * one recorded snapshot only (Req 5.3). Otherwise null.
+ */
+export function detectCorruption(
+  pre: Record<string, unknown>,
+  post: Record<string, unknown>,
+): Corruption | null {
+  const a = pre.balance;
+  const b = post.balance;
+  if (!isNum(a) || !isNum(b) || b >= a) return null;
+  const inPre = Object.hasOwn(pre, "order_count");
+  if (inPre !== Object.hasOwn(post, "order_count")) return null;
+  if (inPre && !jsonEqual(pre.order_count, post.order_count)) return null;
+  return { pre: a, post: b, difference: a - b };
+}

@@ -3,35 +3,53 @@
 import base64
 import json
 import re
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import Select, and_, func, select, true, tuple_
+from sqlalchemy import (
+    Float,
+    Select,
+    and_,
+    case,
+    cast,
+    func,
+    literal_column,
+    select,
+    text,
+    true,
+    tuple_,
+)
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from api.auth import require_reader
 from api.errors import ApiError
 from api.ingestion import _status_code
 from api.schemas.reads import (
+    Activity,
+    ActivityQuery,
     Cursor,
     EventsResponse,
     EventView,
     IncidentCounts,
     IncidentDetail,
     IncidentItem,
+    LatencyPoint,
     Limit,
     NoQuery,
     Overview,
     Page,
+    Point,
     ProjectInfo,
     SnapshotView,
     StateResponse,
+    StatusClassCounts,
     TraceSummary,
+    VerdictCounts,
 )
-from api.tables import events, incidents, projects, traces
+from api.tables import events, incidents, projects, traces, verifications
 from api.timeline import get_timeline
 
 router = APIRouter()
@@ -199,6 +217,139 @@ async def get_overview(request: Request, project_id: Reader, _q: NoParams) -> Ov
             invariant_violation=i.invariant_violation,
         ),
         latest_event_at=e.latest,
+    )
+
+
+_RANGES = {"24h": (24, 3600), "7d": (28, 6 * 3600)}  # (bucket count, bucket seconds)
+_STATUS_CLASSES = ("1xx", "2xx", "3xx", "4xx", "5xx", "none")
+_VERDICTS = ("VERIFIED", "NOT_VERIFIED", "INCONCLUSIVE")
+
+# Same rule as _request_end_fields: only a non-negative JSON integer is a duration.
+_duration = events.c.safe_payload["duration_ms"]
+_duration_ms = case(
+    (
+        and_(
+            func.jsonb_typeof(_duration) == "number",
+            _duration.astext.regexp_match("^[0-9]+$"),
+        ),
+        cast(_duration.astext, Float),
+    )
+)
+_p50 = func.percentile_cont(0.5).within_group(_duration_ms)
+_p95 = func.percentile_cont(0.95).within_group(_duration_ms)
+
+
+def _bucket(col: Any, size: int) -> Any:
+    """``col`` floored to ``size`` seconds since the epoch (UTC)."""
+    stride: Any = literal_column(f"interval '{size} seconds'")  # constant, not input
+    return func.date_bin(stride, col, literal_column("timestamptz '1970-01-01Z'"))
+
+
+@router.get("/overview/activity")
+async def get_activity(
+    request: Request, project_id: Reader, q: Annotated[ActivityQuery, Query()]
+) -> Activity:
+    count, size = _RANGES[q.range]
+    now: datetime = request.app.state.clock.now()
+    last = datetime.fromtimestamp(now.timestamp() // size * size, UTC)
+    starts = [last - timedelta(seconds=size * i) for i in range(count - 1, -1, -1)]
+    start, end = starts[0], last + timedelta(seconds=size)
+
+    def window(col: Any) -> Any:
+        return and_(col >= start, col < end)
+
+    status_class = case(
+        (traces.c.status.is_(None), "none"),
+        else_=func.concat(traces.c.status // 100, "xx"),
+    )
+    trace_stmt = (
+        select(
+            _bucket(traces.c.last_received_at, size).label("t"),
+            status_class.label("cls"),
+            (incidents.c.id.is_not(None)).label("has_incident"),
+            func.count().label("n"),
+        )
+        .select_from(
+            traces.outerjoin(
+                incidents,
+                and_(
+                    incidents.c.project_id == traces.c.project_id,
+                    incidents.c.trace_id == traces.c.id,
+                ),
+            )
+        )
+        .where(traces.c.project_id == project_id, window(traces.c.last_received_at))
+        .group_by(text("1"), text("2"), text("3"))
+    )
+    incident_stmt = (
+        select(_bucket(incidents.c.opened_at, size).label("t"), func.count())
+        .where(incidents.c.project_id == project_id, window(incidents.c.opened_at))
+        .group_by(text("1"))
+    )
+    latency_where = (
+        events.c.project_id == project_id,
+        events.c.type == "request_end",
+        window(events.c.received_at),
+    )
+    latency_stmt = (
+        select(
+            _bucket(events.c.received_at, size).label("t"),
+            _p50,
+            _p95,
+            func.count(_duration_ms),
+        )
+        .where(*latency_where)
+        .group_by(text("1"))
+    )
+    overall_stmt = select(_p50, _p95, func.count(_duration_ms)).where(*latency_where)
+    verdict_stmt = (
+        select(verifications.c.verdict, func.count())
+        .where(
+            verifications.c.project_id == project_id,
+            window(verifications.c.created_at),
+        )
+        .group_by(verifications.c.verdict)
+    )
+
+    sessionmaker: async_sessionmaker[AsyncSession] = request.app.state.sessionmaker
+    async with sessionmaker() as session:
+        trace_rows = (await session.execute(trace_stmt)).all()
+        incident_rows = (await session.execute(incident_stmt)).all()
+        latency_rows = (await session.execute(latency_stmt)).all()
+        overall = (await session.execute(overall_stmt)).one()
+        verdict_rows = (await session.execute(verdict_stmt)).all()
+
+    requests = dict.fromkeys(starts, 0)
+    classes = dict.fromkeys(_STATUS_CLASSES, 0)
+    with_incident = 0
+    for t, cls, has_incident, n in trace_rows:
+        requests[t] += n
+        classes[cls] += n
+        with_incident += n if has_incident else 0
+    incident_counts = dict.fromkeys(starts, 0)
+    for t, n in incident_rows:
+        incident_counts[t] += n
+    latency = {t: LatencyPoint(t=t, p50=None, p95=None, count=0) for t in starts}
+    for t, p50, p95, n in latency_rows:
+        latency[t] = LatencyPoint(t=t, p50=p50, p95=p95, count=n)
+    verdicts = dict.fromkeys(_VERDICTS, 0) | {v: n for v, n in verdict_rows}
+
+    return Activity(
+        range=q.range,
+        bucket_seconds=size,
+        start=start,
+        end=end,
+        requests=[Point(t=t, count=n) for t, n in requests.items()],
+        incidents=[Point(t=t, count=n) for t, n in incident_counts.items()],
+        traces_total=sum(requests.values()),
+        incidents_total=sum(incident_counts.values()),
+        traces_with_incident=with_incident,
+        status_classes=StatusClassCounts.model_validate(classes),
+        latency=list(latency.values()),
+        latency_overall=LatencyPoint(
+            t=start, p50=overall[0], p95=overall[1], count=overall[2]
+        ),
+        verdicts=VerdictCounts.model_validate(verdicts),
     )
 
 

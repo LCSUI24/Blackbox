@@ -1,7 +1,13 @@
 import fc from "fast-check";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
+import { Timeline } from "@/components/Timeline";
+import type { EventView } from "@/lib/types";
 import {
   clampStep,
+  formatOffset,
+  offsetsMs,
   parseStep,
   type RewindEvent,
   snapshotsFromEvents,
@@ -183,5 +189,78 @@ describe("Property 8: CP-8 Rewind State", () => {
     const snaps = snapshotsFromEvents(events);
     expect(stateAtStep(snaps, 0)).toBeNull();
     expect(stateAtStep(snaps, 2)?.post).toEqual({ balance: 350000 });
+  });
+});
+
+describe("offsetsMs / formatOffset", () => {
+  test("examples", () => {
+    const at = (s: string) => ({ recorded_at: s });
+    expect(offsetsMs([])).toEqual([]);
+    expect(
+      offsetsMs([at("2026-01-01T00:00:00.000Z"), at("2026-01-01T00:00:00.009Z"), at("2026-01-01T00:00:01.234Z")]),
+    ).toEqual([0, 9, 1234]);
+    // Earlier than the first event (clock skew) stays negative; unparsable becomes null.
+    expect(offsetsMs([at("2026-01-01T00:00:00.005Z"), at("2026-01-01T00:00:00.002Z"), at("nope")])).toEqual([
+      0,
+      -3,
+      null,
+    ]);
+    expect(offsetsMs([at("nope"), at("2026-01-01T00:00:00Z")])).toEqual([null, null]);
+    expect(formatOffset(0)).toBe("+0 ms");
+    expect(formatOffset(9)).toBe("+9 ms");
+    expect(formatOffset(1234)).toBe("+1,234 ms");
+    expect(formatOffset(-3)).toBe("−3 ms");
+    expect(formatOffset(null)).toBe("—");
+  });
+});
+
+// Loose view of the Timeline element tree: <ol> → <li>[] → <button onClick>.
+type El = { props: { children?: unknown; onClick?: () => void } };
+
+describe("Feature: visual-redesign, Property 4: display numbering is a stable offset of the internal step", () => {
+  test("visible #i+1 while aria-current, onSelect and ?step= stay i", () => {
+    // **Validates: Requirements 5.1**
+    const eventsArb = fc.array(
+      fc.record({
+        type: fc.constantFrom("request_start", "request_end", "state_snapshot", "domain_event", "exception", "x"),
+        operation: fc.string({ maxLength: 8 }),
+      }),
+      { minLength: 1, maxLength: 30 },
+    );
+    fc.assert(
+      fc.property(
+        eventsArb.chain((evs) => fc.tuple(fc.constant(evs), fc.nat({ max: evs.length - 1 }))),
+        ([raw, i]) => {
+          const n = raw.length;
+          const events: EventView[] = raw.map((r, j) => ({
+            ...r,
+            event_id: `e${j}`,
+            sequence: j + 1,
+            safe_payload: {},
+            missing_fields: [],
+            parent_event_id: null,
+            recorded_at: new Date(Date.UTC(2026, 0, 1) + j).toISOString(),
+            received_at: new Date(Date.UTC(2026, 0, 1) + j).toISOString(),
+          }));
+          const selected: number[] = [];
+          const props = { events, offsets: offsetsMs(events), step: i, onSelect: (s: number) => selected.push(s) };
+
+          const buttons = renderToStaticMarkup(createElement(Timeline, props)).split("<button").slice(1);
+          expect(buttons).toHaveLength(n);
+          buttons.forEach((b, j) => {
+            expect(b.includes('aria-current="step"')).toBe(j === i);
+            expect(b).toContain(`>#${j + 1}<`);
+          });
+
+          const tree = Timeline(props) as unknown as El;
+          for (const li of tree.props.children as El[]) (li.props.children as El).props.onClick?.();
+          expect(selected).toEqual([...Array(n).keys()]);
+
+          // TraceExplorer writes String(step) to ?step=; it must read back as the same 0-based step.
+          expect(parseStep(String(i), n)).toBe(i);
+        },
+      ),
+      { numRuns: 100 },
+    );
   });
 });

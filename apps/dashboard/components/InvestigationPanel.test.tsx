@@ -1,5 +1,6 @@
 // Static-markup tests (no DOM library in this project): state is passed to InvestigationView.
 import { renderToStaticMarkup } from "react-dom/server";
+import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StatusBadge } from "@/components/StatusBadge";
 import type { Analysis, Investigation, Run, TestArtifact, Verification } from "@/lib/types";
@@ -12,8 +13,9 @@ vi.mock("@/lib/bff", () => ({
 }));
 
 const { generateTest } = await import("@/lib/bff");
-const { InvestigationPanel, InvestigationView, requestTest } = await import(
-  "@/components/InvestigationPanel"
+const { InvestigationPanel, InvestigationView, requestTest, stepState } = await import("@/components/InvestigationPanel");
+const { VerdictBanner, assertionBalances, balanceEvidence, failingAssertion } = await import(
+  "@/components/VerificationPanel"
 );
 type ViewProps = Parameters<typeof InvestigationView>[0];
 
@@ -210,5 +212,195 @@ describe("InvestigationPanel", () => {
     expect(html).toContain("insufficient_evidence");
     expect(html).toContain("Not enough evidence");
     expect(html).toContain(`role="alert"`);
+  });
+});
+// Same patterns as e2e/demo-flow.spec.ts VERDICT.
+const VERDICT_WORDING = [/verified/i, /\b(bug|issue|it|is|was|been|now)\s+fixed\b/i];
+const text = (html: string) => html.replace(/<[^>]+>/g, " ");
+/** Markup of the `<section aria-label=name>` up to the next top-level panel. */
+function region(html: string, name: string): string {
+  const start = html.indexOf(`<section aria-label="${name}"`);
+  if (start < 0) throw new Error(`no region ${name}`);
+  const next = html.indexOf(`<section aria-label="`, start + 1);
+  return name === "Test" ? html.slice(start, next) : html.slice(start);
+}
+const count = (s: string, sub: string) => s.split(sub).length - 1;
+describe("InvestigationPanel redesign (ui-redesign task 7)", () => {
+  it("derives the stepper state for all 16 combinations", () => {
+    const B = [false, true];
+    let n = 0;
+    for (const a of B)
+      for (const ap of B)
+        for (const t of B)
+          for (const v of B) {
+            n++;
+            const s = stepState(
+              { analysis: a ? analysis() : null, test: t ? test : null, verification: v ? verification : null },
+              ap,
+            );
+            const done = [a, ap || t, t, v];
+            const cur = done.indexOf(false);
+            expect(s.map((x) => x === "done")).toEqual(done);
+            expect(s.filter((x) => x === "current").length).toBe(cur === -1 ? 0 : 1);
+            if (cur !== -1) expect(s[cur]).toBe("current");
+            s.forEach((x, i) => {
+              if (!done[i] && i !== cur) expect(x).toBe("pending");
+            });
+          }
+    expect(n).toBe(16);
+    expect(stepState(inv(), false)).toEqual(["current", "pending", "pending", "pending"]);
+    expect(stepState(inv({ analysis: analysis() }), true)).toEqual(["done", "done", "current", "pending"]);
+    expect(stepState(inv({ analysis: analysis(), test, verification }), false)).toEqual([
+      "done",
+      "done",
+      "done",
+      "done",
+    ]);
+  });
+  it("shows the step position in the progress list", () => {
+    const html = view();
+    expect(html).toContain(`aria-label="Investigation progress"`);
+    expect(html).toContain("Step 1 of 4");
+    expect(view({ inv: inv({ analysis: analysis(), test }) })).toContain("Step 4 of 4");
+  });
+  it("tones the verdict banner by verdict; only VERIFIED is ok with ShieldCheck", () => {
+    const html = (verdict: Verification["verdict"]) =>
+      renderToStaticMarkup(<VerdictBanner verification={{ ...verification, verdict }} />);
+    const ok = /\b(text|bg|border)-ok\b/;
+    expect(html("VERIFIED")).toMatch(ok);
+    expect(html("VERIFIED")).toContain("lucide-shield-check");
+    expect(html("NOT_VERIFIED")).toContain("border-incident");
+    expect(html("INCONCLUSIVE")).toContain("border-warn");
+    for (const v of ["NOT_VERIFIED", "INCONCLUSIVE"] as const) {
+      expect(html(v)).not.toMatch(ok);
+      expect(html(v)).not.toContain("shield-check");
+    }
+    const b = html("VERIFIED");
+    expect(count(b, verification.scope)).toBe(1);
+    expect(count(b, `Applies to artifact ${ART}`)).toBe(1);
+    expect(count(b, H("a"))).toBe(1);
+    expect(count(b, H("b"))).toBe(1);
+  });
+  it("contains no verdict wording in any state without a verification", () => {
+    const errors = [null, { action: "verify" as const, code: "replay_busy", message: "Replay busy" }];
+    for (const a of [null, analysis(), analysis({ source: "llm" })])
+      for (const t of [null, test])
+        for (const approved of [false, true])
+          for (const replay_enabled of [false, true])
+            for (const busy of [null, "analyze", "generate", "verify"] as const)
+              for (const error of errors) {
+                const s = text(view({ inv: inv({ analysis: a, test: t, replay_enabled }), approved, busy, error }));
+                for (const re of VERDICT_WORDING) expect(s).not.toMatch(re);
+              }
+  });
+  it("keeps one <pre> and two hash <dd>s in Test, and each hash and Verified once in Verify", () => {
+    const html = view({ inv: inv({ test, verification }) });
+    const t = region(html, "Test");
+    expect(count(t, "<pre")).toBe(1);
+    expect(t.match(/<dd[^>]*><span[^>]*>[0-9a-f]{64}<\/span><\/dd>/g)).toHaveLength(2);
+    const v = region(html, "Verify");
+    expect(count(v, H("a"))).toBe(1);
+    expect(count(v, H("b"))).toBe(1);
+    expect(count(v, ">Verified<")).toBe(1);
+    expect(v).toContain(`aria-label="Buggy run"`);
+    expect(v).toContain(`aria-label="Fixed run"`);
+    expect(v).toContain("pytest · buggy");
+  });
+});
+// Same shape as tests/unit/test_checkout_v1.py NATIVE_TB (pytest --tb=native in the sandbox).
+const NATIVE_TB = `F                                                                        [100%]
+================================== FAILURES ===================================
+______________________ test_failed_checkout_keeps_balance ______________________
+Traceback (most recent call last):
+  File "/tmp/w/test_checkout_v1.py", line 30, in test_failed_checkout_keeps_balance
+    assert db.read_balance(db.SEED_USER_ID) == INITIAL_BALANCE
+AssertionError: assert 350000 == 500000
+ +  where 350000 = <function read_balance at 0x7f>('00000000-0000-0000-0000-000000000001')
+=========================== short test summary info ============================
+FAILED test_checkout_v1.py::test_failed_checkout_keeps_balance - AssertionError
+1 failed in 0.41s
+`;
+describe("verify polish", () => {
+  it("extracts the failing assertion line from real output, null when absent", () => {
+    expect(failingAssertion(NATIVE_TB)).toBe("AssertionError: assert 350000 == 500000");
+    expect(failingAssertion("E       AssertionError: assert 1 == 2\n")).toBe("AssertionError: assert 1 == 2");
+    expect(failingAssertion("1 passed in 0.30s\n")).toBeNull();
+    expect(failingAssertion("")).toBeNull();
+  });
+  it("shows the failing assertion strip only on a run whose output has one", () => {
+    const v = { ...verification, buggy: run("buggy", "FAIL_EXPECTED", NATIVE_TB) };
+    const html = view({ inv: inv({ test, verification: v }) });
+    expect(count(html, "Failing assertion")).toBe(1);
+    expect(region(html, "Buggy run")).toContain(">AssertionError: assert 350000 == 500000</code>");
+    expect(count(region(html, "Verify"), ">Verified<")).toBe(1);
+  });
+  it("makes the verdict label the banner headline", () => {
+    const b = renderToStaticMarkup(<VerdictBanner verification={verification} />);
+    expect(b).toMatch(/<h3 class="[^"]*text-2xl[^"]*text-ok[^"]*">Verified<\/h3>/);
+    const nv = renderToStaticMarkup(<VerdictBanner verification={{ ...verification, verdict: "NOT_VERIFIED" }} />);
+    expect(nv).toMatch(/<h3 class="[^"]*text-incident[^"]*">Not verified<\/h3>/);
+  });
+});
+describe("visual-redesign investigation and verification", () => {
+  it("shows the confidence level, distinct source modes and evidence cards with 1-based steps", () => {
+    const rules = view({ inv: inv({ analysis: analysis() }) });
+    expect(rules).toContain("Step 4"); // internal step 3 → Display_Step 4, link keeps ?step=3
+    expect(rules).toContain("(3 of 3)");
+    expect(rules).toContain("lucide-list-checks");
+    expect(rules).not.toContain("border-info");
+    const ai = view({ inv: inv({ analysis: analysis({ source: "llm", confidence: "low" }) }) });
+    expect(ai).toContain("lucide-sparkles");
+    expect(ai).toContain("border-info");
+    expect(ai).toContain("(1 of 3)");
+  });
+  it("frames the code with a file tab and a non-selectable, aria-hidden gutter", () => {
+    const t = region(view({ inv: inv({ test: { ...test, code: "a = 1\nb = 2\nc = 3\n" } }) }), "Test");
+    expect(t).toContain("test_checkout_v1.py");
+    expect(t).toMatch(/<div aria-hidden="true" class="[^"]*select-none[^"]*"><div>1<\/div><div>2<\/div><div>3<\/div><\/div>/);
+    expect(count(t, "<pre")).toBe(1);
+  });
+  it("shows balances only from evidence and the raw output collapsed", () => {
+    const real = view({ inv: inv({ test, verification: { ...verification, buggy: run("buggy", "FAIL_EXPECTED", NATIVE_TB) } }) });
+    const v = region(real, "Verify");
+    expect(v).toContain("Rp 500,000");
+    expect(v).toContain("Rp 350,000");
+    expect(v).toContain("Assertion held (balance == expected)");
+    expect(v).toMatch(/<details[^>]*>.*Raw output.*<pre/);
+    expect(count(v, "Not available")).toBe(0);
+    // No assertion in the output and a failing fixed run: both values are "Not available".
+    const none = region(
+      view({ inv: inv({ test, verification: { ...verification, fixed: run("fixed", "INCONCLUSIVE") } }) }),
+      "Verify",
+    );
+    expect(count(none, "Not available")).toBe(2);
+    expect(none).not.toContain("Assertion held");
+  });
+  // Feature: visual-redesign, Property 6: Balances come only from real evidence
+  // **Validates: Requirements 7.2, 7.3**
+  it("Property 6: parses assert <int> == <int> iff present; actual shown only when expected matches", () => {
+    const noise = fc.array(fc.string({ unit: fc.constantFrom(..."abc xyz:()_E[]%.".split("")), maxLength: 20 }), {
+      maxLength: 5,
+    });
+    const int = fc.integer({ min: -1_000_000_000, max: 1_000_000_000 });
+    fc.assert(
+      fc.property(noise, fc.option(fc.tuple(int, int), { nil: null }), int, fc.boolean(), (lines, pair, fx, same) => {
+        const out = pair ? [...lines, `AssertionError: assert ${pair[0]} == ${pair[1]}`] : lines;
+        const got = assertionBalances(out.join("\n"));
+        expect(got).toEqual(pair ? { actual: pair[0], expected: pair[1] } : null);
+        const initial = pair && same ? pair[1] : fx;
+        const ev = balanceEvidence(
+          { ...test, fixture: { ...test.fixture, initial_balance: initial } },
+          { ...verification, buggy: run("buggy", "FAIL_EXPECTED", out.join("\n")) },
+        );
+        expect(ev.expected).toBe(initial);
+        expect(ev.buggyActual).toBe(pair && pair[1] === initial ? pair[0] : null);
+      }),
+      { numRuns: 100 },
+    );
+    // A missing fixture value or another artifact's verification never yields a balance.
+    const tb = { ...verification, buggy: run("buggy", "FAIL_EXPECTED", NATIVE_TB) };
+    expect(balanceEvidence(null, tb)).toMatchObject({ expected: null, buggyActual: null });
+    expect(balanceEvidence({ ...test, id: "other" }, tb)).toMatchObject({ expected: null, buggyActual: null });
+    expect(balanceEvidence(test, tb)).toEqual({ expected: 500000, buggyActual: 350000, fixedHeld: true });
   });
 });
