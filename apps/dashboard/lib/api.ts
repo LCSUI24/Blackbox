@@ -2,19 +2,24 @@ import "server-only";
 
 import { serverEnv } from "@/lib/env";
 import type {
+  Analysis,
   DemoReset,
   DemoTrigger,
   ErrorBody,
   ErrorDetail,
   EventsResponse,
+  GenerateTest,
   IncidentDetail,
   IncidentItem,
+  Investigation,
   Overview,
   Page,
   Result,
   StateResponse,
+  TestArtifact,
   TraceSummary,
   TriggerResult,
+  Verification,
 } from "@/lib/types";
 
 const TIMEOUT_MS = 5000;
@@ -66,6 +71,7 @@ async function call<T>(
   target: "api" | "demo",
   path: string,
   body?: unknown,
+  timeoutMs = TIMEOUT_MS,
 ): Promise<Result<T>> {
   const env = serverEnv();
   if (!env.ok) return env;
@@ -80,7 +86,7 @@ async function call<T>(
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (res.status === 401 && target === "api") unauthorizedCount += 1;
     if (res.status === 204) return { ok: true, data: undefined as T }; // Req 9.12
@@ -112,6 +118,15 @@ export const api = {
     call<EventsResponse>("api", `/traces/${id(traceId)}/events`),
   state: (traceId: string) =>
     call<StateResponse>("api", `/traces/${id(traceId)}/state`),
+  investigation: (incidentId: string) =>
+    call<Investigation>("api", `/incidents/${id(incidentId)}/investigation`),
+  // Upstream timeouts per Req 5.6: the model call is capped at 20 s, verify at 90 s.
+  analyze: (incidentId: string) =>
+    call<Analysis>("api", `/incidents/${id(incidentId)}/analysis`, {}, 25_000),
+  generateTest: (incidentId: string, body: GenerateTest) =>
+    call<TestArtifact>("api", `/incidents/${id(incidentId)}/tests`, body),
+  verify: (testId: string) =>
+    call<Verification>("api", `/tests/${id(testId)}/verify`, {}, 95_000),
 };
 
 export const demo = {

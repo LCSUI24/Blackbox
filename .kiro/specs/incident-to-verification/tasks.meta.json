@@ -1,0 +1,481 @@
+{
+  "pbtResults": {
+    "1.3 Write property test for template integers (CP-3)": {
+      "status": "passed",
+      "lastRunTimestamp": 1796280184289
+    },
+    "1.4 Write property test for classification totality (CP-4)": {
+      "status": "passed",
+      "lastRunTimestamp": 1796279683113
+    },
+    "2.2 Write property test for generator determinism (CP-2)": {
+      "status": "passed",
+      "lastRunTimestamp": 1796279826108
+    },
+    "1.5 Write property test for the VERIFIED gate (CP-5)": {
+      "status": "passed",
+      "lastRunTimestamp": 1796279862512
+    },
+    "5.2 Write property test for evidence subset (CP-1)": {
+      "status": "passed",
+      "lastRunTimestamp": 1796280343721
+    },
+    "5.3 Write property test for fallback labeling (CP-7)": {
+      "status": "passed",
+      "lastRunTimestamp": 1796281420338
+    },
+    "6.4 Write property test for project isolation (CP-6)": {
+      "status": "passed",
+      "lastRunTimestamp": 1796282612252
+    }
+  },
+  "executionHistory": {
+    "1.1 Implement template, fixture validation, render, hashing, job parsing and output helpers": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277855076
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796278313387
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796278328361
+      }
+    ],
+    "1.2 Implement outcome classification and verdict": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277855234
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796278510430
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796278530438
+      }
+    ],
+    "1.3 Write property test for template integers (CP-3)": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277855354
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796278511207
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796278530947
+      }
+    ],
+    "1.4 Write property test for classification totality (CP-4)": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277855444
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796278712457
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796278734466
+      }
+    ],
+    "1.5 Write property test for the VERIFIED gate (CP-5)": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277855501
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796279728880
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796279741701
+      }
+    ],
+    "2.1 Implement `examples/checkout-demo/replay.py` with the host replay proof": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277855558
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796278711821
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796278734318
+      }
+    ],
+    "2.2 Write property test for generator determinism (CP-2)": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277855617
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796279743028
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796279747506
+      }
+    ],
+    "3. Checkpoint - Replay proven on the host": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277855704
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796279748522
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796279753610
+      }
+    ],
+    "4.1 Write migration `0003_verification` and mirror it in `tables.py`": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277855778
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796279754503
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796279761987
+      }
+    ],
+    "5.1 Implement `api/analysis.py`": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277855871
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796279763039
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796279770652
+      }
+    ],
+    "5.2 Write property test for evidence subset (CP-1)": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277855924
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796280219613
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796281126070
+      }
+    ],
+    "5.3 Write property test for fallback labeling (CP-7)": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277855983
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796281129751
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796281547441
+      }
+    ],
+    "6.1 Add config, router wiring, the analysis endpoint and the investigation GET": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277856039
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796280220078
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796281127268
+      }
+    ],
+    "6.2 Implement test generation and export": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277856091
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796281130769
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796281546901
+      }
+    ],
+    "6.3 Implement verify with the inbox/outbox orchestrator": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277856145
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796281566016
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796282325756
+      }
+    ],
+    "6.4 Write property test for project isolation (CP-6)": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277856205
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796282326091
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796282633375
+      }
+    ],
+    "7. Checkpoint - API verified end to end": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277856260
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796282640262
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796282939308
+      }
+    ],
+    "8.1 Add `replay-sandbox`, API volumes and env, with config and isolation tests": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277856319
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796282946417
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796283480430
+      }
+    ],
+    "9.1 Add the API client calls and BFF action routes": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277856375
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796282946570
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796283480882
+      }
+    ],
+    "9.2 Build the Investigation_Panel and wire it into the incident page": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277856435
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796283487382
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796283920338
+      }
+    ],
+    "9.3 Update the docs": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277856495
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796283487869
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796283920472
+      }
+    ],
+    "10.1 Write the Playwright investigation journey": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277856560
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796283927429
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796284428745
+      }
+    ],
+    "11. Final checkpoint - Full suites": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796277856655
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796284435206
+      },
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796285200134
+      }
+    ],
+    "1. Shared `checkout_v1` module": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796279741789
+      }
+    ],
+    "2. Sandbox runner": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796279747645
+      }
+    ],
+    "4. Storage": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796279762068
+      }
+    ],
+    "5. Analysis adapter": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796281547503
+      }
+    ],
+    "6. Investigation API": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796282633514
+      }
+    ],
+    "8. Compose sandbox": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796283480498
+      }
+    ],
+    "9. Dashboard": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796283920538
+      }
+    ],
+    "10. End-to-end journey": [
+      {
+        "executionId": "ccc39461-bd5c-45c5-8516-38c81ed26be6",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796284428852
+      }
+    ]
+  }
+}

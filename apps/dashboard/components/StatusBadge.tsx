@@ -3,13 +3,18 @@ import {
   Circle,
   CircleCheck,
   CircleDashed,
+  CircleHelp,
+  CircleX,
   ServerCrash,
   ShieldAlert,
+  ShieldCheck,
+  ShieldX,
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
 import { explainAnomaly } from "@/lib/anomalies";
 import { statusClass } from "@/lib/format";
+import type { Outcome, Verdict } from "@/lib/types";
 
 type Tone = "ok" | "warn" | "incident" | "info" | "none";
 
@@ -28,7 +33,21 @@ export type StatusBadgeProps =
   | { kind: "trigger"; value: "exception" | "http_5xx" | "invariant_violation" }
   | { kind: "completeness"; value: "complete" | "incomplete" }
   | { kind: "status"; value: number | null }
-  | { kind: "anomaly"; value: string };
+  | { kind: "anomaly"; value: string }
+  | { kind: "verdict"; value: Verdict }
+  | { kind: "outcome"; value: Outcome };
+
+const VERDICT: Record<Verdict, { tone: Tone; Icon: LucideIcon; label: string }> = {
+  VERIFIED: { tone: "ok", Icon: ShieldCheck, label: "Verified" },
+  NOT_VERIFIED: { tone: "incident", Icon: ShieldX, label: "Not verified" },
+  INCONCLUSIVE: { tone: "warn", Icon: CircleHelp, label: "Inconclusive" },
+};
+
+const OUTCOME: Record<Outcome, { tone: Tone; Icon: LucideIcon; label: string }> = {
+  FAIL_EXPECTED: { tone: "info", Icon: CircleX, label: "Failed as expected" },
+  PASS: { tone: "ok", Icon: CircleCheck, label: "Passed" },
+  INCONCLUSIVE: { tone: "warn", Icon: CircleHelp, label: "Inconclusive" },
+};
 
 function resolve(p: StatusBadgeProps): { tone: Tone; Icon: LucideIcon; label: string } {
   switch (p.kind) {
@@ -47,6 +66,10 @@ function resolve(p: StatusBadgeProps): { tone: Tone; Icon: LucideIcon; label: st
     }
     case "anomaly":
       return { tone: "warn", Icon: TriangleAlert, label: explainAnomaly(p.value) };
+    case "verdict":
+      return VERDICT[p.value];
+    case "outcome":
+      return OUTCOME[p.value];
   }
 }
 

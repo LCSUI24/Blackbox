@@ -9,7 +9,9 @@ COPY services/api /app
 # SDK first so the API's plain `blackbox-sdk` dependency is already satisfied.
 RUN pip install /src/blackbox-sdk && pip install /app
 
-RUN useradd --uid 10001 --no-create-home app
+RUN useradd --uid 10001 --no-create-home app \
+    && mkdir -p /replay/inbox /replay/outbox \
+    && chown 10001:10001 /replay/inbox /replay/outbox
 USER app
 
 EXPOSE 8000

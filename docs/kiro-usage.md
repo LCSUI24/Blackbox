@@ -36,6 +36,65 @@ Issues found and fixed during execution:
 | A capture-and-ingestion file (`test_vertical_slice.py`) was refactored, against Req 22.8 | Reverted at the checkpoint |
 | Dashboard Docker build failed with npm `EIDLETIMEOUT`/`ECONNRESET` | npm retries and a BuildKit cache mount in the Dockerfile; the second attempt built |
 
+### incident-to-verification
+
+Prompt: one workflow on the incident page, analysis → approved invariant →
+generated regression test → reproduction on `buggy` → verification on `fixed`,
+with a strict VERIFIED verdict (PRD FR-06 to FR-10). Spec files:
+`.kiro/specs/incident-to-verification/{requirements,design,tasks}.md`; tasks
+executed through orchestrated sub-agents.
+
+Decisions:
+
+| Decision | Reason |
+|---|---|
+| The API is the replay orchestrator; no separate orchestrator service | One less service; verify runs inside one API request (two sandbox runs, under 90 s) |
+| Template, render, hashes, job parsing, classification and verdict in one stdlib-only file, `services/api/api/checkout_v1.py`, copied into the sandbox image | One copy of the code; a stale copy re-renders different hashes and gives `hash_mismatch`, never a false VERIFIED |
+| `replay-sandbox` reuses the checkout-demo image with another command | No new image or library; the sandbox has only the bundled `buggy` and `fixed` code |
+| LLM client is plain `httpx` against an OpenAI-compatible endpoint, optional | No LLM SDK (blocklist); rule-based fallback when unset, invalid, over quota or busy |
+| Fixture `amount = pre.balance - post.balance`, `checkout_v1` only | Valid only for the observed partial debit of a failed checkout; `fixed` incidents show no debit and get 422 `insufficient_evidence` |
+| `BLACKBOX_REPLAY_ENABLED` defaults to `false`; only local Compose sets `true` | Hosted replay only after the isolation checks pass on that host |
+| The `bbr_` read key is the "dashboard key" for reads and these bounded actions | No new key type; it still cannot ingest |
+
+Artifacts: `services/api/api/{checkout_v1,analysis,investigation}.py`,
+`services/api/api/schemas/investigation.py`, migration `0003_verification.py`,
+`examples/checkout-demo/replay.py`, the `replay-sandbox` service in
+`docker-compose.yml`, `.env.example` entries, the dashboard investigation
+panel and BFF routes, tests under `tests/` and `apps/dashboard`, and the
+README and `security.md` updates.
+
+Testing limits: no real LLM API key was available. Only the rule-based
+fallback and the LLM adapter against `httpx.MockTransport` were tested. The
+real-provider smoke test `tests/integration/test_llm_smoke.py` is skipped
+without `BLACKBOX_LLM_*`.
+
+Results:
+
+| Check | Result |
+|---|---|
+| Host replay proof (`tests/unit/test_replay_runner.py`), same artifact | buggy `FAIL_EXPECTED`, fixed `PASS`, `VERIFIED` on 5/5 repeats |
+| Checkpoint 7: unit + property | 140 passed |
+| Checkpoint 7: integration | 234 passed, 1 skipped (LLM smoke) |
+| Compose config and sandbox isolation (`tests/e2e/test_compose_isolation.py`) | 9 passed: no network, no platform env, UID 10001, read-only root, no `docker.sock`, 256 MiB / 0.5 CPU / 64 pids, `cap_drop: ALL` |
+| Dashboard Vitest after the BFF routes | 125/125 |
+| Playwright journey, trigger → analyze → generate → verify → VERIFIED (task 10.1) | passed; full Playwright suite 10/10 against Compose (after a dashboard restart to reset the in-process demo limiter, which returned 429 on the first run) |
+| Final: `ruff check`, `ruff format --check`, `mypy --strict` | clean (121 files formatted, 34 source files typed) |
+| Final: full pytest (unit 295, property 22, integration 235, security 32, e2e 6) | 589 passed, 1 skipped (LLM smoke, `BLACKBOX_LLM_*` unset) |
+| Final: dashboard `tsc --noEmit`, `eslint .`, Vitest | clean, clean, 134/134 |
+| Final: existing test files | unchanged except the planned append to `tests/integration/test_migrations.py` (156 lines added, 0 removed) |
+
+Known limitations:
+
+- The rate limiters, the replay lock and the LLM in-flight slot are
+  in-process, so they apply per API replica.
+- `checkout-demo` and `replay-sandbox` share one image and must be rebuilt
+  together. A stale sandbox image gives `hash_mismatch` (INCONCLUSIVE), never
+  a false VERIFIED.
+- The API and the sandbox both run as UID 10001.
+- Verify can hold a BFF request for up to 95 s.
+- One intermittent integration-test setup error was seen once and could not
+  be reproduced.
+
 ## Decisions
 
 | Decision | Reason |

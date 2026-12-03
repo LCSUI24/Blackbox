@@ -10,6 +10,7 @@ from api.config import Settings
 from api.database import make_engine, make_sessionmaker
 from api.errors import install_error_handlers
 from api.ingestion import router as ingestion_router
+from api.investigation import router as investigation_router
 from api.limits import RateLimiter
 from api.reads import router as reads_router
 from api.retention import run_hourly
@@ -18,12 +19,14 @@ from api.retention import run_hourly
 api_v1 = APIRouter(prefix="/api/v1")
 api_v1.include_router(ingestion_router)
 api_v1.include_router(reads_router)
+api_v1.include_router(investigation_router)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = Settings()  # read at startup so env changes before start apply
     validate_bootstrap_key(settings)  # refuse to start before touching the DB
+    app.state.settings = settings
     engine = make_engine(settings.database_url)
     try:
         app.state.engine = engine
@@ -53,6 +56,9 @@ def create_app(clock: Clock | None = None) -> FastAPI:
     app = FastAPI(title="BlackBox API", lifespan=lifespan)
     app.state.clock = clock or SystemClock()
     app.state.rate_limiter = RateLimiter(clock=app.state.clock)
+    app.state.replay_lock = asyncio.Lock()  # one verification in flight per process
+    app.state.llm_slot = asyncio.Semaphore(1)  # one model call in flight per process
+    app.state.llm_transport = None  # tests inject httpx.MockTransport
     install_error_handlers(app)
     app.include_router(api_v1)
     return app

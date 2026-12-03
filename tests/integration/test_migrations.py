@@ -129,3 +129,159 @@ def test_downgrade_to_0001_and_upgrade_again(
     s = _run(db_engine, _schema)
     assert {"read_key_hash", "is_demo"} <= s["columns"].keys()
     assert {"idx_incidents_list", "idx_traces_list"} <= s["indexes"].keys()
+
+
+# --- Migration 0003_verification (incident-to-verification R1.1, 2.1, 4.4, 5.2, 6.1)
+# ruff: noqa: S608 - SQL below is built only from this module's constants
+
+REV_0002 = "0002_read_keys"
+PA = "00000000-0000-0000-0000-00000000000a"
+PB = "00000000-0000-0000-0000-00000000000b"
+TR = "00000000-0000-0000-0000-0000000000c1"
+INC = "00000000-0000-0000-0000-0000000000d1"
+ART = "00000000-0000-0000-0000-0000000000e1"
+HEX = "a" * 64
+NEW_TABLES = {"analyses", "test_artifacts", "verifications"}
+NEW_INDEXES = {
+    "idx_analyses_incident",
+    "idx_analyses_quota",
+    "idx_test_artifacts_incident",
+    "idx_verifications_test",
+    "idx_verifications_quota",
+}
+T0 = "'2026-01-01T12:00:00Z'"
+
+
+def _analysis_sql(project: str = PA, confidence: str = "low") -> str:
+    return (
+        "INSERT INTO analyses (project_id, incident_id, root_cause, confidence, "
+        f"source, llm_attempted, created_at) VALUES ('{project}', '{INC}', 'r', "
+        f"'{confidence}', 'rules', false, {T0})"
+    )
+
+
+def _artifact_sql(
+    project: str = PA,
+    adapter: str = "checkout_v1",
+    invariant: str = "failed_checkout_keeps_balance",
+    test_hash: str = HEX,
+) -> str:
+    return (
+        "INSERT INTO test_artifacts (project_id, id, incident_id, adapter, "
+        "invariant_id, fixture, code, test_hash, fixture_hash, created_at) VALUES "
+        f"('{project}', '{ART}', '{INC}', '{adapter}', '{invariant}', '{{}}', 'c', "
+        f"'{test_hash}', '{HEX}', {T0})"
+    )
+
+
+def _verification_sql(project: str = PA, verdict: str = "VERIFIED") -> str:
+    return (
+        "INSERT INTO verifications (project_id, test_artifact_id, verdict, buggy_run, "
+        f"fixed_run, started_at, finished_at, created_at) VALUES ('{project}', "
+        f"'{ART}', '{verdict}', '{{}}', '{{}}', {T0}, {T0}, {T0})"
+    )
+
+
+def _exec(engine: AsyncEngine, *sqls: str) -> None:
+    async def go(conn: AsyncConnection) -> None:
+        for sql in sqls:
+            await conn.execute(text(sql))
+
+    _run(engine, go)
+
+
+@pytest.fixture
+def incident_a(db_engine: AsyncEngine) -> None:
+    """Projects A and B, and one trace with an incident owned by A."""
+    _exec(
+        db_engine,
+        "INSERT INTO projects (id, name, key_hash) VALUES "
+        f"('{PA}', 'a', 'ha'), ('{PB}', 'b', 'hb')",
+        f"INSERT INTO traces (project_id, id, last_received_at) VALUES "
+        f"('{PA}', '{TR}', {T0})",
+        "INSERT INTO incidents (id, project_id, trace_id, trigger, opened_at, "
+        f"last_seen_at) VALUES ('{INC}', '{PA}', '{TR}', 'http_5xx', {T0}, {T0})",
+    )
+
+
+async def _names(conn: AsyncConnection) -> tuple[set[str], set[str], set[str]]:
+    tables = await conn.execute(
+        text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+    )
+    idx = await conn.execute(
+        text("SELECT indexname FROM pg_indexes WHERE schemaname = 'public'")
+    )
+    cons = await conn.execute(text("SELECT conname FROM pg_constraint"))
+    return set(tables.scalars()), set(idx.scalars()), set(cons.scalars())
+
+
+def test_0003_tables_indexes_and_constraint_exist(
+    alembic_cfg: Config, db_engine: AsyncEngine
+) -> None:
+    tables, idx, cons = _run(db_engine, _names)
+    assert NEW_TABLES <= tables
+    assert NEW_INDEXES <= idx
+    assert "uq_incidents_project_id_id" in cons
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        _analysis_sql(confidence="certain"),
+        _artifact_sql(adapter="generic"),
+        _artifact_sql(invariant="other"),
+        _artifact_sql(test_hash="A" * 64),
+        _artifact_sql(test_hash="a" * 63),
+    ],
+)
+def test_0003_check_constraints_reject(
+    alembic_cfg: Config, db_engine: AsyncEngine, incident_a: None, sql: str
+) -> None:
+    with pytest.raises(IntegrityError, match="check"):
+        _exec(db_engine, sql)
+
+
+def test_0003_bad_verdict_rejected(
+    alembic_cfg: Config, db_engine: AsyncEngine, incident_a: None
+) -> None:
+    _exec(db_engine, _artifact_sql())
+    with pytest.raises(IntegrityError, match="check"):
+        _exec(db_engine, _verification_sql(verdict="PROBABLY"))
+
+
+def test_0003_cross_project_references_rejected(
+    alembic_cfg: Config, db_engine: AsyncEngine, incident_a: None
+) -> None:
+    for sql in (_analysis_sql(project=PB), _artifact_sql(project=PB)):
+        with pytest.raises(IntegrityError, match="foreign key"):
+            _exec(db_engine, sql)
+    _exec(db_engine, _artifact_sql())
+    with pytest.raises(IntegrityError, match="foreign key"):
+        _exec(db_engine, _verification_sql(project=PB))
+
+
+def test_0003_trace_delete_cascades(
+    alembic_cfg: Config, db_engine: AsyncEngine, incident_a: None
+) -> None:
+    _exec(db_engine, _analysis_sql(), _artifact_sql(), _verification_sql())
+    _exec(db_engine, f"DELETE FROM traces WHERE id = '{TR}'")
+
+    async def counts(conn: AsyncConnection) -> list[int]:
+        return [
+            (await conn.execute(text(f"SELECT count(*) FROM {t}"))).scalar_one()  # noqa: S608
+            for t in sorted(NEW_TABLES)
+        ]
+
+    assert _run(db_engine, counts) == [0, 0, 0]
+
+
+def test_0003_downgrade_to_0002_and_upgrade_again(
+    alembic_cfg: Config, db_engine: AsyncEngine
+) -> None:
+    command.downgrade(alembic_cfg, REV_0002)
+    tables, idx, cons = _run(db_engine, _names)
+    assert NEW_TABLES.isdisjoint(tables) and NEW_INDEXES.isdisjoint(idx)
+    assert "uq_incidents_project_id_id" not in cons
+    command.upgrade(alembic_cfg, "head")
+    tables, _, _ = _run(db_engine, _names)
+    assert NEW_TABLES <= tables

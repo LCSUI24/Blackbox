@@ -1,12 +1,16 @@
-// Browser-side typed client for the three BFF routes. Holds no keys (Req 9.3, 9.6).
+// Browser-side typed client for the BFF routes. Holds no keys (Req 9.3, 9.6).
 
 import type {
+  Analysis,
   DemoReset,
   DemoTrigger,
   ErrorBody,
+  GenerateTest,
   Result,
+  TestArtifact,
   TracePoll,
   TriggerResult,
+  Verification,
 } from "@/lib/types";
 
 const NETWORK_ERROR: ErrorBody["error"] = {
@@ -52,3 +56,13 @@ export const getTrace = (id: string, { timeoutMs }: { timeoutMs: number }) =>
   call<TracePoll>(`/api/traces/${encodeURIComponent(id)}`, {
     signal: AbortSignal.timeout(Math.max(1, timeoutMs)),
   });
+
+// No browser timeout: the BFF aborts upstream at 25 s (analysis) and 95 s (verify).
+export const analyzeIncident = (incidentId: string) =>
+  call<Analysis>(`/api/incidents/${encodeURIComponent(incidentId)}/analysis`, post({}));
+
+export const generateTest = (incidentId: string, body: GenerateTest) =>
+  call<TestArtifact>(`/api/incidents/${encodeURIComponent(incidentId)}/tests`, post(body));
+
+export const verifyTest = (testId: string) =>
+  call<Verification>(`/api/tests/${encodeURIComponent(testId)}/verify`, post({}));

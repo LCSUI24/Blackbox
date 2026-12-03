@@ -1,4 +1,4 @@
-# Services: db, api, checkout-demo, dashboard.
+# Services: db, api, checkout-demo, replay-sandbox, dashboard.
 # No service mounts the Docker socket.
 services:
   db:
@@ -28,6 +28,15 @@ services:
       BLACKBOX_BOOTSTRAP_PROJECT_IS_DEMO: "true"
       BLACKBOX_BOOTSTRAP_PROJECT_KEY: ${BLACKBOX_BOOTSTRAP_PROJECT_KEY:?set in .env}
       BLACKBOX_BOOTSTRAP_READ_KEY: ${BLACKBOX_BOOTSTRAP_READ_KEY:?set in .env}
+      # Explicit for local Compose; code and .env.example default to false. Enable on a
+      # hosted deployment only after the replay-sandbox isolation checks pass there.
+      BLACKBOX_REPLAY_ENABLED: "true"
+      BLACKBOX_LLM_BASE_URL: ${BLACKBOX_LLM_BASE_URL:-}
+      BLACKBOX_LLM_API_KEY: ${BLACKBOX_LLM_API_KEY:-}
+      BLACKBOX_LLM_MODEL: ${BLACKBOX_LLM_MODEL:-}
+    volumes:
+      - replay-inbox:/replay/inbox
+      - replay-outbox:/replay/outbox:ro
     # Published for local SDK/API use; plain HTTP, so put HTTPS in front outside local dev.
     ports: ["8000:8000"]
     networks: [internal, public]
@@ -48,6 +57,28 @@ services:
       SDK_PROJECT_KEY: ${SDK_PROJECT_KEY:?set in .env}
     # No published port: reachable only from the dashboard BFF over `internal` (Req 20.2).
     networks: [internal]
+    depends_on: [api]
+
+  # Runs bundled tests only; job files are data. No environment, env_file, ports or
+  # docker.sock. /tmp is the only writable path besides the outbox.
+  replay-sandbox:
+    build:
+      context: .
+      dockerfile: examples/checkout-demo/Dockerfile
+    command: ["python", "-m", "replay", "/replay/inbox", "/replay/outbox"]
+    network_mode: none
+    user: "10001:10001"
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - replay-inbox:/replay/inbox:ro
+      - replay-outbox:/replay/outbox
+    # api mounts the volumes first, so they copy the image's 10001 ownership.
     depends_on: [api]
 
   dashboard:
@@ -71,3 +102,5 @@ networks:
 
 volumes:
   db-data: {}
+  replay-inbox: {}
+  replay-outbox: {}

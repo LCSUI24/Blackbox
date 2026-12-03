@@ -54,7 +54,7 @@ inclusion: always
 - Provisioning: the API upserts one project at startup from
   `BLACKBOX_BOOTSTRAP_PROJECT_NAME` and `BLACKBOX_BOOTSTRAP_PROJECT_KEY`.
   There is no public endpoint for creating projects.
-- Reads use a separate per-project read key (`bbr_`, stored as SHA-256 in `projects.read_key_hash`). A read key cannot ingest and an ingestion key cannot read. The dashboard holds the read key in server-only env and never sends any key to the browser.
+- Reads use a separate per-project read key (`bbr_`, stored as SHA-256 in `projects.read_key_hash`), documented as the "dashboard key". It permits reads and the bounded actions of incident-to-verification (analysis, test generation, verify), and cannot ingest; an ingestion key cannot read or run those actions. The dashboard holds the read key in server-only env and never sends any key to the browser.
 - Ownership: every query filters by the authenticated `project_id`.
   Composite foreign keys make cross-project references impossible at the
   database level as well.

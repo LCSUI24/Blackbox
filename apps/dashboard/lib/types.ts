@@ -106,6 +106,71 @@ export type TracePoll = Pick<
   "id" | "status" | "completeness" | "anomalies" | "incident_id"
 >;
 
+// Investigation API (services/api/api/schemas/investigation.py).
+export type Analysis = {
+  id: string;
+  incident_id: string;
+  root_cause: string;
+  evidence_event_ids: string[];
+  confidence: "low" | "medium" | "high";
+  missing_context: string[];
+  suggested_fix: string;
+  source: "llm" | "rules";
+  llm_attempted: boolean;
+  created_at: string;
+};
+
+export type TestArtifact = {
+  id: string;
+  incident_id: string;
+  adapter: "checkout_v1";
+  invariant_id: "failed_checkout_keeps_balance";
+  invariant_text: string;
+  fixture: Record<string, number>;
+  code: string;
+  test_hash: string;
+  fixture_hash: string;
+  created_at: string;
+};
+
+export type Outcome = "FAIL_EXPECTED" | "PASS" | "INCONCLUSIVE";
+export type Verdict = "VERIFIED" | "NOT_VERIFIED" | "INCONCLUSIVE";
+
+export type Run = {
+  variant: string | null;
+  status: string;
+  exit_code: number | null;
+  duration_ms: number | null;
+  test_hash: string | null;
+  fixture_hash: string | null;
+  code_sha256: Record<string, string> | null;
+  failing_line: string | null;
+  output: string;
+  outcome: Outcome;
+};
+
+export type Verification = {
+  id: string;
+  test_artifact_id: string;
+  test_hash: string;
+  fixture_hash: string;
+  verdict: Verdict;
+  scope: string;
+  buggy: Run;
+  fixed: Run;
+  started_at: string;
+  finished_at: string;
+};
+
+export type Investigation = {
+  analysis: Analysis | null;
+  test: TestArtifact | null;
+  verification: Verification | null;
+  replay_enabled: boolean;
+};
+
+export type GenerateTest = { invariant_id: string; approved: boolean };
+
 export type ErrorDetail = {
   event_index: number | null;
   field: string | null;

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { CompletenessBanner } from "@/components/CompletenessBanner";
 import { ErrorState } from "@/components/ErrorState";
 import { IncidentHeader } from "@/components/IncidentHeader";
+import { InvestigationPanel } from "@/components/InvestigationPanel";
 import { TraceExplorer } from "@/components/TraceExplorer";
 import { api } from "@/lib/api";
 import { guard } from "@/lib/guard";
@@ -33,12 +34,21 @@ export default async function IncidentPage({
     return <ErrorState code={events.error.code} message={events.error.message} />;
   }
 
+  const inv = await api.investigation(id);
+  const stepByEventId = Object.fromEntries(events.data.items.map((e, i) => [e.event_id, i]));
+
   return (
     <div className="flex flex-col gap-4">
       <h1 className="sr-only">Incident</h1>
       <IncidentHeader trace={incident.data.trace} incident={incident.data} />
       <CompletenessBanner trace={incident.data.trace} truncated={events.data.truncated} />
-      <TraceExplorer events={events.data.items} rawStep={step} />
+      {/* key: an evidence `?step=` link re-seeds the explorer's step state. */}
+      <TraceExplorer key={String(step)} events={events.data.items} rawStep={step} />
+      {inv.ok ? (
+        <InvestigationPanel incidentId={id} initial={inv.data} stepByEventId={stepByEventId} />
+      ) : (
+        <ErrorState code={inv.error.code} message={inv.error.message} />
+      )}
     </div>
   );
 }
