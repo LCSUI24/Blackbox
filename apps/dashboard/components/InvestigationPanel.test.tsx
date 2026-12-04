@@ -119,6 +119,25 @@ function button(html: string, label: string): string {
 describe("InvestigationPanel", () => {
   beforeEach(() => vi.mocked(generateTest).mockClear());
 
+  it("marks Verify unavailable, never current, when replay is disabled", () => {
+    const off = { analysis: analysis(), test, verification: null };
+    expect(stepState(off, true, false)).toEqual(["done", "done", "done", "unavailable"]);
+    expect(stepState({ ...off, test: null }, true, false)).toEqual(["done", "done", "current", "unavailable"]);
+    expect(stepState({ ...off, analysis: null, test: null }, false, false)).toEqual([
+      "current",
+      "pending",
+      "pending",
+      "unavailable",
+    ]);
+    // A stored (recorded) verification still counts as done.
+    expect(stepState({ ...off, verification }, true, false)).toEqual(["done", "done", "done", "done"]);
+    const html = view({ inv: inv({ analysis: analysis(), test, replay_enabled: false }), approved: true });
+    expect(html).toContain("Final available stage reached");
+    expect(html).toContain("Replay is disabled on this host; Generate is the final available stage");
+    expect(html).not.toMatch(/aria-current="step"[^>]*>[^]*?Verify/);
+    expect(html).toContain("Verify<span class=\"sr-only\"> (unavailable)</span>");
+  });
+
   it("disables Generate test until approved and sends no request before", async () => {
     expect(button(view(), "Generate test")).toContain(DISABLED);
     expect(button(view({ approved: true }), "Generate test")).not.toContain(DISABLED);

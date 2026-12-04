@@ -9,7 +9,7 @@ import { InvariantEvidence } from "@/components/InvariantEvidence";
 import { Timeline } from "@/components/Timeline";
 import { Panel } from "@/components/ui";
 import { failedCheckoutEvidence } from "@/lib/diff";
-import { invariantResults } from "@/lib/invariants";
+import { invariantResults, resultsAtStep } from "@/lib/invariants";
 import {
   clampStep,
   formatOffset,
@@ -37,7 +37,6 @@ export function TraceExplorer({
   const n = events.length;
   const snapshots = useMemo(() => snapshotsFromEvents(events), [events]);
   const results = useMemo(() => invariantResults(events), [events]);
-  const supported = useMemo(() => failedCheckoutEvidence(events, completeness), [events, completeness]);
   const offsets = useMemo(() => offsetsMs(events), [events]);
   const types = useMemo(() => events.map((e) => e.type), [events]);
   const [step, setStep] = useState<number | null>(() => parseStep(rawStep, n));
@@ -63,6 +62,10 @@ export function TraceExplorer({
   const event = step === null ? null : events[step];
   const offset = step === null ? null : (offsets[step] ?? null);
   const snapshot = stateAtStep(snapshots, step);
+  // Rewind shows only what was recorded at or before the selected step: later invariant
+  // results and the later request_end that confirms a failed checkout stay hidden.
+  const shownResults = resultsAtStep(results, step);
+  const supported = step !== null && failedCheckoutEvidence(events.slice(0, step + 1), completeness);
   // Display_Step is 1-based everywhere it is shown; `step`, `?step=` and onSelect stay 0-based.
   const shown = step === null ? null : step + 1;
   const valueText =
@@ -98,7 +101,7 @@ export function TraceExplorer({
         label={shown === null ? "State" : `State: recorded at step ${shown}`}
       >
         {results.length > 0 ? (
-          <InvariantEvidence results={results} onSelect={select} />
+          <InvariantEvidence results={shownResults} onSelect={select} />
         ) : (
           <StateCorruption snapshot={snapshot} supported={supported} />
         )}

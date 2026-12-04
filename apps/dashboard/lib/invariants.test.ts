@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { invariantResults } from "./invariants";
+import { invariantResults, resultsAtStep } from "./invariants";
 import type { EventView } from "./types";
 
 let n = 0;
@@ -44,5 +44,20 @@ describe("invariantResults", () => {
       ev({ safe_payload: { invariant_id: "x", result: "VIOLATED", expected: 2 ** 60, actual: "5", extra: 1.5 } }),
     ]);
     expect(r).toMatchObject({ expected: null, actual: null, difference: null });
+  });
+});
+
+describe("resultsAtStep", () => {
+  it("keeps only results at or before the step, in both directions", () => {
+    const r = invariantResults([
+      ev({ type: "request_start", operation: "POST" }),
+      ev({ safe_payload: { invariant_id: "a", result: "VIOLATED", expected: 1, actual: 2 } }),
+      ev({ operation: "invariant_check", safe_payload: { invariant_id: "b", result: "PASS", expected: 1, actual: 1 } }),
+    ]);
+    const ids = (step: number | null) => resultsAtStep(r, step).map((x) => x.invariantId);
+    for (const order of [[0, 1, 2], [2, 1, 0]]) {
+      expect(order.map(ids)).toEqual(order.map((s) => [[], ["a"], ["a", "b"]][s]));
+    }
+    expect(ids(null)).toEqual([]);
   });
 });

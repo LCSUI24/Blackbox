@@ -47,3 +47,8 @@ export function invariantResults(events: readonly EventView[]): InvariantResult[
   });
   return out;
 }
+
+/** Results recorded at or before `step` (Req 12.6): a rewound view never shows a later result. */
+export function resultsAtStep(results: readonly InvariantResult[], step: number | null): InvariantResult[] {
+  return step === null ? [] : results.filter((r) => r.step <= step);
+}

@@ -27,7 +27,7 @@ const UNSUPPORTED = "Replay not supported for this invariant";
 const EYEBROW = "font-mono text-xs font-medium uppercase tracking-[0.14em] text-fg-subtle";
 export type Action = "analyze" | "generate" | "verify";
 export type ActionError = { action: Action; code: string; message: string };
-export type StepState = "done" | "current" | "pending";
+export type StepState = "done" | "current" | "pending" | "unavailable";
 // Hints never use verdict wording: the page may not claim a result before a verification exists.
 const STEPS = [
   { name: "Analyze", hint: "Evidence-based hypothesis from the trace" },
@@ -35,14 +35,20 @@ const STEPS = [
   { name: "Generate", hint: "Render the pytest and its fixture" },
   { name: "Verify", hint: "Runs the test on both code versions" },
 ] as const;
-/** Per-step state in STEPS order: done by data, current = first not done, rest pending. */
+/**
+ * Per-step state in STEPS order: done by data, current = first not done, rest pending. With
+ * replay disabled on this host an unverified Verify is unavailable, never current.
+ */
 export function stepState(
   inv: Pick<Investigation, "analysis" | "test" | "verification">,
   approved: boolean,
+  replayEnabled = true,
 ): StepState[] {
   const done = [inv.analysis !== null, approved || inv.test !== null, inv.test !== null, inv.verification !== null];
-  const cur = done.indexOf(false);
-  return done.map((d, i) => (d ? "done" : i === cur ? "current" : "pending"));
+  const cur = done.findIndex((d, i) => !d && (i < 3 || replayEnabled));
+  return done.map((d, i) =>
+    d ? "done" : i === 3 && !replayEnabled ? "unavailable" : i === cur ? "current" : "pending",
+  );
 }
 /** Sends the generate request only for an approved, supported invariant (Req 6.4; 7.5). */
 export function requestTest(
@@ -67,14 +73,27 @@ const STEP_CLASS: Record<StepState, string> = {
   done: "border-line text-fg-muted",
   current: "border-brand bg-brand-tint text-fg",
   pending: "border-line text-fg-subtle",
+  unavailable: "border-dashed border-line text-fg-subtle",
 };
-const SEGMENT: Record<StepState, string> = { done: "bg-ok", current: "bg-brand", pending: "bg-overlay" };
+const SEGMENT: Record<StepState, string> = {
+  done: "bg-ok",
+  current: "bg-brand",
+  pending: "bg-overlay",
+  unavailable: "bg-transparent border border-dashed border-line",
+};
+const UNAVAILABLE_HINT = "Replay is disabled on this host; Generate is the final available stage";
 function Stepper({ states }: { states: StepState[] }) {
   const cur = states.indexOf("current");
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-3">
-        <p className="shrink-0 font-mono text-xs text-fg-muted tabular-nums">Step {cur === -1 ? 4 : cur + 1} of 4</p>
+        <p className="shrink-0 font-mono text-xs text-fg-muted tabular-nums">
+          {cur !== -1
+            ? `Step ${cur + 1} of 4`
+            : states[3] === "unavailable"
+              ? "Final available stage reached"
+              : "Step 4 of 4"}
+        </p>
         <div aria-hidden="true" className="grid flex-1 grid-cols-4 gap-1">
           {states.map((s, i) => (
             <span key={i} className={`h-1 rounded-full transition-colors duration-150 ${SEGMENT[s]}`} />
@@ -100,7 +119,7 @@ function Stepper({ states }: { states: StepState[] }) {
                 {s.name}
                 <span className="sr-only"> ({states[i]})</span>
               </span>
-              <span className="text-xs">{s.hint}</span>
+              <span className="text-xs">{states[i] === "unavailable" ? UNAVAILABLE_HINT : s.hint}</span>
             </span>
           </li>
         ))}
@@ -240,7 +259,7 @@ export type InvestigationViewProps = {
 export function InvestigationView(p: InvestigationViewProps) {
   const { analysis, test, verification, replay_enabled, supported_invariant } = p.inv;
   const unsupported = supported_invariant === null;
-  const states = stepState(p.inv, p.approved);
+  const states = stepState(p.inv, p.approved, replay_enabled);
   // The button of the current step is the one primary action (Approve's next action is Generate).
   const primary = (...steps: number[]) =>
     `${steps.some((i) => states[i] === "current") ? BUTTON_PRIMARY : BUTTON} self-start`;

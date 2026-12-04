@@ -40,7 +40,7 @@ export function Timeline({
               type="button"
               aria-current={selected ? "step" : undefined}
               onClick={() => onSelect(i)}
-              className={`group flex w-full min-w-0 items-center gap-2 rounded-md border-l-2 px-2 py-1.5 text-left font-mono text-xs transition-colors duration-150 ${FOCUS} ${
+              className={`group flex w-full min-w-0 items-start gap-2 rounded-md border-l-2 px-2 py-1.5 text-left font-mono text-xs transition-colors duration-150 ${FOCUS} ${
                 selected ? "border-brand bg-brand-tint text-fg" : "border-transparent text-fg-muted hover:bg-raised"
               }`}
             >
@@ -59,7 +59,7 @@ export function Timeline({
               </span>
               <span className={`w-8 shrink-0 tabular-nums ${selected ? "text-brand" : "text-fg-subtle"}`}>{`#${i + 1}`}</span>
               <span className={`shrink-0 ${selected ? "text-fg" : ""}`}>{e.type}</span>
-              <span className="min-w-0 flex-1 truncate text-fg-subtle">{e.operation}</span>
+              <span title={e.operation} className="min-w-0 flex-1 break-all text-fg-subtle">{e.operation}</span>
               <span className="shrink-0 tabular-nums text-fg-subtle">{formatOffset(offsets[i] ?? null)}</span>
             </button>
           </li>
