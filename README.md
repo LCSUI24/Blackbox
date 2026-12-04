@@ -1,4 +1,4 @@
-# BlackBox
+# BlackBox [DEMO]
 
 **Rewind. Reproduce. Repair.** BlackBox records what a FastAPI request did to
 business state (balance before and after, orders created) and turns a recorded
