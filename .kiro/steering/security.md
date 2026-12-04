@@ -96,6 +96,11 @@ fine for a single-replica demo; move it to PostgreSQL if the API scales out.
   Any other value is rejected with 422 before a job is created.
 - If isolation cannot be verified on the host, public execution is
   disabled and recorded evidence is shown, labeled as recorded.
+- The runner fails closed (`--require-isolation`): any non-image environment
+  variable, credential-shaped value, extra mount, network interface, root user,
+  writable `/app` or secret file makes it answer `isolation_failed` without
+  running. Coolify deploys with Raw Compose (`docker-compose.coolify.yml`)
+  because its normal mode injects every project variable into every service.
 
 ## Secrets management
 

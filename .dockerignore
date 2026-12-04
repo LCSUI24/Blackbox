@@ -1,0 +1,14 @@
+# Build context for the api and checkout-demo images is the repo root. Platforms such as
+# Coolify write a project-wide .env here; it must never enter any image layer.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key
+.git
+.venv
+**/node_modules
+**/__pycache__

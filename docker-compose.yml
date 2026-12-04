@@ -68,7 +68,8 @@ services:
     build:
       context: .
       dockerfile: examples/checkout-demo/Dockerfile
-    command: ["python", "-m", "replay", "/replay/inbox", "/replay/outbox"]
+    # --require-isolation: refuse every job if a credential, extra mount or network appears.
+    command: ["python", "-m", "replay", "--require-isolation", "/replay/inbox", "/replay/outbox"]
     network_mode: none
     user: "10001:10001"
     read_only: true

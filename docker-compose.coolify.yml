@@ -1,0 +1,149 @@
+# Production on Coolify with Advanced > Compose deployment = "Raw (deploy file as-is)".
+#
+# Why a separate file: in its normal mode Coolify adds `env_file: .env` with EVERY
+# project variable to EVERY service (coollabsio/coolify#7655, #8219), which put database,
+# LLM and project keys into replay-sandbox. In raw mode Coolify deploys this file as-is and
+# uses its .env only to interpolate ${VAR} below, so each service receives exactly the
+# variables listed under its own `environment:` and nothing else. No service has `env_file`.
+#
+# Raw mode also means Coolify adds no proxy labels, networks or restart policy: they are all
+# here. Only `dashboard` joins the Coolify proxy network; no service publishes a host port.
+# The sandbox also refuses every job if any credential, extra mount or network interface
+# appears (`--require-isolation`), so a platform change cannot silently leak.
+#
+# Existing data: volumes are external and named explicitly, so this file reuses the volumes
+# the previous (normal-mode) deployment created and fails instead of creating empty ones.
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  db:
+    <<: *restart
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: blackbox
+      POSTGRES_DB: blackbox
+      POSTGRES_PASSWORD: ${BLACKBOX_DB_PASSWORD:?set in Coolify}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blackbox -d blackbox"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  api:
+    <<: *restart
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    command: sh -c "alembic upgrade head && exec uvicorn api.main:app --host 0.0.0.0 --port 8000"
+    environment:
+      BLACKBOX_DATABASE_URL: ${BLACKBOX_DATABASE_URL:?set in Coolify}
+      BLACKBOX_BOOTSTRAP_PROJECT_NAME: blackbox-demo
+      BLACKBOX_BOOTSTRAP_PROJECT_IS_DEMO: "true"
+      BLACKBOX_BOOTSTRAP_PROJECT_KEY: ${BLACKBOX_BOOTSTRAP_PROJECT_KEY:?set in Coolify}
+      BLACKBOX_BOOTSTRAP_READ_KEY: ${BLACKBOX_BOOTSTRAP_READ_KEY:?set in Coolify}
+      # Stays false until tests/e2e/test_compose_isolation.py passes on this host.
+      BLACKBOX_REPLAY_ENABLED: ${BLACKBOX_REPLAY_ENABLED:-false}
+      BLACKBOX_LLM_BASE_URL: ${BLACKBOX_LLM_BASE_URL:-}
+      BLACKBOX_LLM_API_KEY: ${BLACKBOX_LLM_API_KEY:-}
+      BLACKBOX_LLM_MODEL: ${BLACKBOX_LLM_MODEL:-}
+    volumes:
+      - replay-inbox:/replay/inbox
+      - replay-outbox:/replay/outbox:ro
+    # `egress` only gives outbound access for the optional LLM provider; nothing is published.
+    networks: [internal, egress]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  checkout-demo:
+    <<: *restart
+    build:
+      context: .
+      dockerfile: examples/checkout-demo/Dockerfile
+    environment:
+      CHECKOUT_VARIANT: buggy
+      CHECKOUT_DEMO_ENABLED: "true"
+      SDK_COLLECTOR_URL: http://api:8000
+      SDK_ALLOW_INSECURE_HTTP: "true"  # internal network only
+      SDK_PROJECT_KEY: ${SDK_PROJECT_KEY:?set in Coolify}
+    networks: [internal]
+    depends_on: [api]
+
+  # Same image as checkout-demo, but no environment, env_file, ports, network or credentials.
+  replay-sandbox:
+    <<: *restart
+    build:
+      context: .
+      dockerfile: examples/checkout-demo/Dockerfile
+    command: ["python", "-m", "replay", "--require-isolation", "/replay/inbox", "/replay/outbox"]
+    network_mode: none
+    user: "10001:10001"
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - replay-inbox:/replay/inbox:ro
+      - replay-outbox:/replay/outbox
+    depends_on: [api]
+
+  dashboard:
+    <<: *restart
+    build:
+      context: apps/dashboard
+    environment:
+      DASHBOARD_MODE: public-demo
+      DASHBOARD_API_URL: http://api:8000
+      DASHBOARD_API_READ_KEY: ${DASHBOARD_API_READ_KEY:?set in Coolify}
+      DASHBOARD_DEMO_URL: http://checkout-demo:8001
+      DASHBOARD_DEMO_RATE_LIMIT_PER_HOUR: ${DASHBOARD_DEMO_RATE_LIMIT_PER_HOUR:-20}
+      DASHBOARD_TRUST_PROXY: "true"  # exactly one trusted proxy: Coolify's Traefik
+    expose: ["3000"]
+    networks: [internal, proxy]
+    depends_on: [api, checkout-demo]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${COOLIFY_PROXY_NETWORK:-coolify}
+      - traefik.http.services.blackbox-dashboard.loadbalancer.server.port=3000
+      - traefik.http.middlewares.blackbox-redirect.redirectscheme.scheme=https
+      - traefik.http.middlewares.blackbox-compress.compress=true
+      # Basic Auth: htpasswd lines in BLACKBOX_BASIC_AUTH_USERS (no $$ escaping needed in a
+      # Coolify variable) plus BLACKBOX_DASHBOARD_MIDDLEWARES=blackbox-auth,blackbox-compress.
+      # The default user cannot log in, so attaching auth without users fails closed.
+      - traefik.http.middlewares.blackbox-auth.basicauth.users=${BLACKBOX_BASIC_AUTH_USERS:-disabled:!}
+      - traefik.http.routers.blackbox-http.rule=Host(`${BLACKBOX_DOMAIN:-blackbox.ello.my.id}`)
+      - traefik.http.routers.blackbox-http.entryPoints=http
+      - traefik.http.routers.blackbox-http.middlewares=blackbox-redirect
+      - traefik.http.routers.blackbox-https.rule=Host(`${BLACKBOX_DOMAIN:-blackbox.ello.my.id}`)
+      - traefik.http.routers.blackbox-https.entryPoints=https
+      - traefik.http.routers.blackbox-https.tls=true
+      - traefik.http.routers.blackbox-https.tls.certresolver=letsencrypt
+      - traefik.http.routers.blackbox-https.service=blackbox-dashboard
+      - traefik.http.routers.blackbox-https.middlewares=${BLACKBOX_DASHBOARD_MIDDLEWARES:-blackbox-compress}
+
+networks:
+  internal:
+    internal: true
+  egress: {}
+  proxy:
+    name: ${COOLIFY_PROXY_NETWORK:-coolify}
+    external: true
+
+volumes:
+  db-data:
+    name: ${BLACKBOX_DB_VOLUME:?existing PostgreSQL volume name}
+    external: true
+  replay-inbox:
+    name: ${BLACKBOX_REPLAY_INBOX_VOLUME:?existing replay-inbox volume name}
+    external: true
+  replay-outbox:
+    name: ${BLACKBOX_REPLAY_OUTBOX_VOLUME:?existing replay-outbox volume name}
+    external: true

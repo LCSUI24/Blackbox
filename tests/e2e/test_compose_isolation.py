@@ -67,6 +67,79 @@ def test_no_platform_env() -> None:
     assert leaked == []
 
 
+def test_only_loopback_interface() -> None:
+    # socket.if_nameindex() lists real interfaces; /sys/class/net also holds
+    # control entries such as bonding_masters, which are not interfaces.
+    r = _py("import socket\nprint(sorted(n for _, n in socket.if_nameindex()))")
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert r.stdout.strip() == "['lo']"
+
+
+def test_runner_isolation_check_passes() -> None:
+    # The same fail-closed check the runner applies before accepting any job.
+    r = _py("import replay\nprint(replay.isolation_problems())")
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert r.stdout.strip() == "[]", r.stdout  # names only, never values
+
+
+def _container_id() -> str:
+    r = _compose("ps", "-q", "replay-sandbox")
+    assert r.returncode == 0 and r.stdout.strip(), r.stderr[-2000:]
+    return r.stdout.split()[0]
+
+
+def _docker(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # noqa: S603 - fixed argv
+        ["docker", *args],  # noqa: S607 - docker on PATH
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+
+def test_container_config_has_no_injected_env_or_mounts() -> None:
+    import replay
+
+    r = _docker(
+        "inspect",
+        "-f",
+        "{{json .Config.Env}}|{{json .Mounts}}|{{json .HostConfig.Binds}}",
+        _container_id(),
+    )
+    assert r.returncode == 0, r.stderr[-2000:]
+    env_json, mounts_json, binds_json = r.stdout.strip().split("|")
+    names = sorted({e.split("=", 1)[0] for e in json.loads(env_json)})
+    assert [n for n in names if n not in replay.IMAGE_ENV] == []
+    targets = sorted(m["Destination"] for m in json.loads(mounts_json))
+    assert targets == ["/replay/inbox", "/replay/outbox"]
+    # Compose passes named volumes as binds; a host path (with a slash) would be a leak.
+    sources = sorted(b.split(":", 1)[0] for b in json.loads(binds_json) or [])
+    assert len(sources) == 2 and not any("/" in s or "\\" in s for s in sources)
+
+
+def test_image_layers_carry_no_credentials() -> None:
+    import replay
+
+    image = _docker(
+        "inspect", "-f", "{{.Config.Image}}", _container_id()
+    ).stdout.strip()
+    cfg = _docker("image", "inspect", "-f", "{{json .Config.Env}}", image)
+    assert cfg.returncode == 0, cfg.stderr[-2000:]
+    names = sorted({e.split("=", 1)[0] for e in json.loads(cfg.stdout)})
+    assert [n for n in names if n not in replay.IMAGE_ENV] == []
+    hist = _docker("history", "--no-trunc", "--format", "{{.CreatedBy}}", image)
+    assert hist.returncode == 0, hist.stderr[-2000:]
+    assert not replay.SECRET_VALUE.search(hist.stdout), (
+        "credential-shaped value in image history"
+    )
+    files = _py(
+        "import pathlib\nprint(sorted(str(p) for p in pathlib.Path('/app').rglob('*')"
+        " if p.name.startswith('.env')))"
+    )
+    assert files.returncode == 0 and files.stdout.strip() == "[]", files.stdout
+
+
 def test_non_root() -> None:
     r = _compose("exec", "-T", "replay-sandbox", "id", "-u")
     assert r.returncode == 0, r.stderr[-2000:]

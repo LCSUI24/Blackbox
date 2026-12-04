@@ -59,7 +59,14 @@ def test_sandbox_isolation(services: dict[str, Any]) -> None:
     for key in ("environment", "env_file", "ports"):
         assert not sb.get(key), f"replay-sandbox must have no {key}"
     assert _mounts(sb) == {"/replay/inbox": True, "/replay/outbox": False}
-    assert sb["command"][-3:] == ["replay", "/replay/inbox", "/replay/outbox"]
+    assert sb["command"] == [
+        "python",
+        "-m",
+        "replay",
+        "--require-isolation",
+        "/replay/inbox",
+        "/replay/outbox",
+    ]
 
 
 def test_api_replay_mounts_and_flag(services: dict[str, Any]) -> None:

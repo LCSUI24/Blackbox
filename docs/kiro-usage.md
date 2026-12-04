@@ -340,3 +340,9 @@ Limitations:
 - The incidents list still includes rows seeded by the escaping e2e spec.
 - I reviewed the screenshots visually. I did not run a separate automated
   contrast or a11y scan beyond the existing a11y spec and `lib/contrast.test.ts`.
+
+### Production credential isolation (Coolify Raw Compose)
+
+- **Prompt:** Coolify v4.7.10 injected project-wide credentials into `replay-sandbox`; fix it at deployment level, fail closed, keep replay disabled.
+- **Decision:** a dedicated `docker-compose.coolify.yml` for Raw Compose deployment with per-service `environment:`, no `env_file`, explicit Traefik labels for `dashboard:3000`, external named volumes; `--require-isolation` in the sandbox runner (allowlisted env names, credential-shaped values, mounts, interfaces via `socket.if_nameindex()`, non-root, read-only `/app`, secret files); root `.dockerignore` for `.env`.
+- **Results:** full Python suite 885 passed, 1 skipped (LLM smoke); `test_compose_isolation.py` 11 passed locally; a sandbox started with an injected fake key answered `isolation_failed` and ran nothing; the same job without it ran. Not yet run on Coolify: see `docs/deploy-coolify.md`, step 3.

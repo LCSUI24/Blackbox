@@ -126,23 +126,20 @@ with `E2E_BASE_URL`).
 
 ## Deploy on Coolify
 
-Production uses `docker-compose.yml` alone. No service publishes a host port;
-only Coolify's reverse proxy reaches the dashboard.
+Production uses `docker-compose.coolify.yml` with Coolify's **Raw (deploy file
+as-is)** Compose deployment. Coolify's normal mode adds its project-wide `.env`
+to every service (coollabsio/coolify#7655, #8219), which put database, LLM and
+project keys into `replay-sandbox`. In raw mode each service receives only the
+variables under its own `environment:`; the sandbox gets none. The file also
+carries the Traefik labels for `dashboard:3000`, reuses the existing volumes by
+name, publishes no host port, and keeps `BLACKBOX_REPLAY_ENABLED=false` unless
+set. The sandbox runs with `--require-isolation`: if any non-image variable,
+credential-shaped value, extra mount, network interface, root user, writable
+`/app` or secret file appears, it answers every job `isolation_failed`
+(INCONCLUSIVE) and runs nothing.
 
-1. New Resource -> Docker Compose; this repository, branch `main`, Compose file
-   `/docker-compose.yml`. Do not add `docker-compose.local.yml`.
-2. In the environment panel set the variables marked required in
-   `.env.example` with fresh values (new `bbk_`/`bbr_` keys, a new database
-   password), plus `DASHBOARD_TRUST_PROXY=true` and, for AI analysis, the three
-   `BLACKBOX_LLM_*` variables. Leave `BLACKBOX_REPLAY_ENABLED` unset (`false`).
-3. Assign a domain only to the `dashboard` service, port `3000`, HTTPS. Give
-   `api`, `db`, `checkout-demo` and `replay-sandbox` no domain. The SDK and the
-   dashboard reach the API at `api:8000` on the internal network.
-4. Deploy. The API runs `alembic upgrade head` on start.
-5. Check: `https://<domain>/demo` works, and the server's own ports 8000, 3000,
-   5432 and 8001 are not reachable from outside (only Traefik's 80/443 are).
-6. Enable `BLACKBOX_REPLAY_ENABLED=true` only after
-   `tests/e2e/test_compose_isolation.py` passes against that host's stack.
+Exact settings, migration, verification and rollback:
+[docs/deploy-coolify.md](docs/deploy-coolify.md).
 
 Compose gives shell environment variables priority over `.env`. If your shell
 has any variable from `.env` set (for example `BLACKBOX_DATABASE_URL` pointing
