@@ -223,6 +223,33 @@ def test_truncation_note_in_missing_context(
     assert body["missing_context"] == ["event list truncated: 2 of 3 events sent"]
 
 
+@pytest.mark.parametrize(
+    "field",
+    [
+        {"root_cause": "debit\x00 first"},
+        {"suggested_fix": "one\x00transaction"},
+        {"missing_context": ["\x00"]},
+    ],
+    ids=["root_cause", "suggested_fix", "missing_context"],
+)
+def test_nul_in_model_reply_falls_back_to_rules(
+    llm_env: Env, field: dict[str, Any]
+) -> None:
+    reply = _model_reply([SNAP_ID, END_ID])
+    msg = reply["choices"][0]["message"]
+    msg["content"] = json.dumps({**json.loads(msg["content"]), **field})
+    llm_env.state.llm_transport = httpx.MockTransport(
+        lambda req: httpx.Response(200, json=reply)
+    )
+    r = _analyze(llm_env)
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert (body["source"], body["llm_attempted"]) == ("rules", True)
+    assert body["root_cause"].startswith("Hypothesis: non-atomic debit")
+    (row,) = _sql(llm_env.engine, "SELECT source, llm_attempted FROM analyses")
+    assert (row.source, row.llm_attempted) == ("rules", True)
+
+
 def test_quota_reached_skips_model(llm_env: Env, clock: FixedClock) -> None:
     for i in range(50):
         _sql(

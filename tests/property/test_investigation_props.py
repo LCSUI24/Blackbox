@@ -533,7 +533,13 @@ def model_outputs(draw: st.DrawFn, ids: list[UUID]) -> tuple[Any, list[UUID] | N
         "missing_context": draw(st.lists(st.text(max_size=10), max_size=2)),
         "suggested_fix": draw(st.text(max_size=20)),
     }
-    return json.dumps(content), cited
+    texts = [
+        content["root_cause"],
+        content["suggested_fix"],
+        *content["missing_context"],
+    ]
+    # NUL in any persisted text field makes the output malformed (not storable).
+    return json.dumps(content), None if any("\x00" in t for t in texts) else cited
 
 
 def _rule_condition(evs: list[Any]) -> bool:

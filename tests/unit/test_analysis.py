@@ -352,6 +352,28 @@ def test_accept_model_output_rejects(content: object) -> None:
     assert a.accept_model_output(content, IDS) is None
 
 
+@pytest.mark.parametrize(
+    "field",
+    [
+        {"root_cause": "debit\x00 before insert"},
+        {"suggested_fix": "one\x00transaction"},
+        {"missing_context": ["ledger rows", "\x00"]},
+    ],
+    ids=["root_cause", "suggested_fix", "missing_context"],
+)
+def test_accept_model_output_rejects_nul(field: dict[str, object]) -> None:
+    # PostgreSQL text cannot store NUL, so such a reply must fall back to rules.
+    assert a.accept_model_output(json.dumps({**GOOD, **field}), IDS) is None
+
+
+def test_accept_model_output_keeps_unicode() -> None:
+    text = "Saldo turun dua kali \u2014 \u91cd\u590d\u6263\u6b3e \U0001f4b8\ttab\nline"
+    r = a.accept_model_output(
+        json.dumps({**GOOD, "root_cause": text, "missing_context": [text]}), IDS
+    )
+    assert r is not None and r["root_cause"] == text and r["missing_context"] == [text]
+
+
 def _keys(obj: Any) -> list[Any]:
     if isinstance(obj, dict):
         return [*obj, *(k for v in obj.values() for k in _keys(v))]

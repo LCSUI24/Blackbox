@@ -212,16 +212,22 @@ def derive_fixture(
     )
 
 
+# PostgreSQL text cannot store NUL; a reply carrying one falls back to rules.
+NO_NUL = r"^[^\x00]*$"
+
+
 class ModelAnalysis(BaseModel):
     """Accepted shape of the model's JSON reply (Req 1.3)."""
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    root_cause: str = Field(min_length=1, max_length=2000)
+    root_cause: str = Field(min_length=1, max_length=2000, pattern=NO_NUL)
     evidence_event_ids: list[UUID] = Field(max_length=50)
     confidence: Literal["low", "medium", "high"]
-    missing_context: list[Annotated[str, Field(max_length=500)]] = Field(max_length=20)
-    suggested_fix: str = Field(max_length=2000)
+    missing_context: list[Annotated[str, Field(max_length=500, pattern=NO_NUL)]] = (
+        Field(max_length=20)
+    )
+    suggested_fix: str = Field(max_length=2000, pattern=NO_NUL)
 
 
 def accept_model_output(content: object, ids: set[UUID]) -> dict[str, Any] | None:
