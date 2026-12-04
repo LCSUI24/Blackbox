@@ -11,7 +11,8 @@
 # The sandbox also refuses every job if any credential, extra mount or network interface
 # appears (`--require-isolation`), so a platform change cannot silently leak.
 #
-# Existing data: volumes are external and named explicitly, so this file reuses the volumes
+# Existing data: volumes are external with literal names (Coolify's Raw Compose
+# validation rejects interpolated external names), so this file reuses the volumes
 # the previous (normal-mode) deployment created and fails instead of creating empty ones.
 
 x-restart: &restart
@@ -105,13 +106,14 @@ services:
       DASHBOARD_API_READ_KEY: ${DASHBOARD_API_READ_KEY:?set in Coolify}
       DASHBOARD_DEMO_URL: http://checkout-demo:8001
       DASHBOARD_DEMO_RATE_LIMIT_PER_HOUR: ${DASHBOARD_DEMO_RATE_LIMIT_PER_HOUR:-20}
-      DASHBOARD_TRUST_PROXY: "true"  # exactly one trusted proxy: Coolify's Traefik
+      # Set true in Coolify: Traefik is the one trusted proxy in front of the dashboard.
+      DASHBOARD_TRUST_PROXY: ${DASHBOARD_TRUST_PROXY:-false}
     expose: ["3000"]
     networks: [internal, proxy]
     depends_on: [api, checkout-demo]
     labels:
       - traefik.enable=true
-      - traefik.docker.network=${COOLIFY_PROXY_NETWORK:-coolify}
+      - traefik.docker.network=coolify
       - traefik.http.services.blackbox-dashboard.loadbalancer.server.port=3000
       - traefik.http.middlewares.blackbox-redirect.redirectscheme.scheme=https
       - traefik.http.middlewares.blackbox-compress.compress=true
@@ -134,16 +136,18 @@ networks:
     internal: true
   egress: {}
   proxy:
-    name: ${COOLIFY_PROXY_NETWORK:-coolify}
+    name: coolify
     external: true
 
 volumes:
   db-data:
-    name: ${BLACKBOX_DB_VOLUME:?existing PostgreSQL volume name}
+    name: sonqvm6q9zegcsfaxfznceg5_db-data
     external: true
+
   replay-inbox:
-    name: ${BLACKBOX_REPLAY_INBOX_VOLUME:?existing replay-inbox volume name}
+    name: sonqvm6q9zegcsfaxfznceg5_replay-inbox
     external: true
+
   replay-outbox:
-    name: ${BLACKBOX_REPLAY_OUTBOX_VOLUME:?existing replay-outbox volume name}
+    name: sonqvm6q9zegcsfaxfznceg5_replay-outbox
     external: true

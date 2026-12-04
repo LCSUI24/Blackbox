@@ -27,14 +27,7 @@ SECRETS = {
 @pytest.fixture(scope="module")
 def cfg(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     env = tmp_path_factory.mktemp("coolify") / "coolify.env"
-    extra = [
-        "BLACKBOX_DB_VOLUME=v_db",
-        "BLACKBOX_REPLAY_INBOX_VOLUME=v_in",
-        "BLACKBOX_REPLAY_OUTBOX_VOLUME=v_out",
-    ]
-    env.write_text(
-        (ROOT / ".env.example").read_text(encoding="utf-8") + "\n".join(extra) + "\n"
-    )
+    env.write_text((ROOT / ".env.example").read_text(encoding="utf-8"))
     argv = [
         "docker",
         "compose",
@@ -133,12 +126,27 @@ def test_traefik_routes_domain_to_dashboard_3000(cfg: dict[str, Any]) -> None:
 
 def test_replay_off_and_volumes_reused(cfg: dict[str, Any]) -> None:
     assert cfg["services"]["api"]["environment"]["BLACKBOX_REPLAY_ENABLED"] == "false"
-    vols = cfg["volumes"]
-    assert {k: (v["name"], v["external"]) for k, v in vols.items()} == {
-        "db-data": ("v_db", True),
-        "replay-inbox": ("v_in", True),
-        "replay-outbox": ("v_out", True),
+    prefix = "sonqvm6q9zegcsfaxfznceg5_"
+    assert {k: (v["name"], v["external"]) for k, v in cfg["volumes"].items()} == {
+        "db-data": (prefix + "db-data", True),
+        "replay-inbox": (prefix + "replay-inbox", True),
+        "replay-outbox": (prefix + "replay-outbox", True),
     }
+
+
+def test_external_names_are_literal() -> None:
+    # Coolify Raw Compose rejects interpolated names on external volumes/networks.
+    text = (ROOT / "docker-compose.coolify.yml").read_text(encoding="utf-8")
+    assert "${" not in text[text.index("\nnetworks:\n") :]
+    assert "- traefik.docker.network=coolify\n" in text
+
+
+def test_proxy_network_and_trust_proxy(cfg: dict[str, Any]) -> None:
+    assert cfg["networks"]["proxy"]["name"] == "coolify"
+    dash = cfg["services"]["dashboard"]
+    assert dash["labels"]["traefik.docker.network"] == "coolify"
+    # Configurable, default false; set DASHBOARD_TRUST_PROXY=true in Coolify.
+    assert dash["environment"]["DASHBOARD_TRUST_PROXY"] == "false"
 
 
 def test_dockerfiles_take_no_build_args_or_secret_env() -> None:

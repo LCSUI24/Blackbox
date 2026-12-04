@@ -35,7 +35,7 @@ docker ps --format '{{.Names}}' | grep -E 'db-|replay-sandbox-|dashboard-'
 
 DB=<db container name>; SB=<replay-sandbox container name>; DASH=<dashboard container name>
 
-# Volume names to reuse (names only)
+# Volume names to reuse (names only); must match docker-compose.coolify.yml
 docker inspect "$DB" -f '{{range .Mounts}}{{.Name}} -> {{.Destination}}{{println}}{{end}}'
 docker inspect "$SB" -f '{{range .Mounts}}{{.Name}} -> {{.Destination}}{{println}}{{end}}'
 
@@ -65,9 +65,14 @@ On the BlackBox resource:
      `BLACKBOX_BOOTSTRAP_PROJECT_KEY`, `BLACKBOX_BOOTSTRAP_READ_KEY`,
      `SDK_PROJECT_KEY`, `DASHBOARD_API_READ_KEY`, `BLACKBOX_LLM_BASE_URL`,
      `BLACKBOX_LLM_API_KEY`, `BLACKBOX_LLM_MODEL`
-   - add, from step 1: `BLACKBOX_DB_VOLUME`, `BLACKBOX_REPLAY_INBOX_VOLUME`,
-     `BLACKBOX_REPLAY_OUTBOX_VOLUME`
-   - add if the network is not `coolify`: `COOLIFY_PROXY_NETWORK`
+   - add `DASHBOARD_TRUST_PROXY=true` (defaults to `false`; Traefik is the one
+     trusted proxy in front of the dashboard)
+   - no volume or network variables: Raw Compose rejects interpolated external
+     names ("Invalid external Docker Compose volume"), so the file names them
+     literally: `sonqvm6q9zegcsfaxfznceg5_db-data`,
+     `sonqvm6q9zegcsfaxfznceg5_replay-inbox`,
+     `sonqvm6q9zegcsfaxfznceg5_replay-outbox` and network `coolify`. If step 1
+     shows other names, edit the file before deploying.
    - optional: `BLACKBOX_DOMAIN` (default `blackbox.ello.my.id`)
    - `BLACKBOX_REPLAY_ENABLED`: unset or `false`
    - Basic Auth, only if step 1 printed a non-zero count:
