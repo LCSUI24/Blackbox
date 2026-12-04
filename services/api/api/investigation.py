@@ -19,7 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from api.analysis import build_messages, call_model, derive_fixture, rule_fallback
 from api.auth import require_reader
 from api.checkout_v1 import (
+    DEBIT_INVARIANT,
     INVARIANT,
+    TEMPLATES,
     VARIANTS,
     classify,
     fixture_json,
@@ -36,6 +38,7 @@ from api.schemas.investigation import (
     GenerateTestBody,
     Investigation,
     RunView,
+    SupportedInvariant,
     VerificationView,
 )
 from api.schemas.reads import NoQuery
@@ -48,7 +51,12 @@ Reader = Annotated[UUID, Depends(require_reader)]
 NoParams = Annotated[NoQuery, Query()]
 
 LLM_DAILY_QUOTA = 50
-INVARIANT_TEXT = "A failed checkout leaves balance and order count unchanged"
+INVARIANT_TEXT = {
+    INVARIANT: "A failed checkout leaves balance and order count unchanged",
+    DEBIT_INVARIANT: (
+        "A successful checkout debits the balance once, by the order amount"
+    ),
+}
 SCOPE = "applies only to this test, fixture and bundled code versions"
 VERIFY_DAILY_QUOTA = 20
 RESULT_TIMEOUT_S = 35.0  # per run (Req 4.6); tests monkeypatch it
@@ -74,6 +82,27 @@ async def _owned_trace(
         raise _not_found()
     result: UUID = trace_id
     return result
+
+
+def supported_invariant(incident_invariant_id: str | None) -> SupportedInvariant | None:
+    """None id (http_5xx/exception incidents) → INVARIANT; a TEMPLATES key →
+    itself; any other invariant → None (Req 7.5)."""
+    if incident_invariant_id in (None, INVARIANT):
+        return "failed_checkout_keeps_balance"
+    if incident_invariant_id == DEBIT_INVARIANT:
+        return "checkout_debits_once"
+    return None
+
+
+async def _incident_invariant(
+    session: AsyncSession, project_id: UUID, incident_id: UUID
+) -> str | None:
+    v: str | None = await session.scalar(
+        select(incidents.c.invariant_id).where(
+            incidents.c.project_id == project_id, incidents.c.id == incident_id
+        )
+    )
+    return v
 
 
 def _llm_config(s: Settings) -> tuple[str, str, str] | None:
@@ -149,23 +178,27 @@ async def generate_test(
 ) -> ArtifactView:
     if body.approved is not True:
         raise ApiError(422, "approval_required", "Invariant approval is required")
-    if body.invariant_id != INVARIANT:
-        raise ApiError(422, "unsupported_invariant", "Unsupported invariant")
+    unsupported = ApiError(422, "unsupported_invariant", "Unsupported invariant")
+    if body.invariant_id not in TEMPLATES:  # unknown ids keep failing before 404
+        raise unsupported
     now: datetime = request.app.state.clock.now()
     async with _sessionmaker(request)() as session, session.begin():
         trace_id = await _owned_trace(session, project_id, id)
+        inc_inv = await _incident_invariant(session, project_id, id)
+        if body.invariant_id != supported_invariant(inc_inv):
+            raise unsupported
         completeness = await session.scalar(
             select(traces.c.completeness).where(
                 traces.c.project_id == project_id, traces.c.id == trace_id
             )
         )
         evs = await get_timeline(session, project_id, trace_id)
-        fx = derive_fixture(evs, completeness or "incomplete")
+        fx = derive_fixture(evs, completeness or "incomplete", body.invariant_id)
         if fx is None:
             raise ApiError(
                 422, "insufficient_evidence", "Not enough evidence to build a fixture"
             )
-        code = render(fx)
+        code = render(fx, body.invariant_id)
         row = (
             await session.execute(
                 insert(test_artifacts)
@@ -173,7 +206,7 @@ async def generate_test(
                     project_id=project_id,
                     incident_id=id,
                     adapter="checkout_v1",
-                    invariant_id=INVARIANT,
+                    invariant_id=body.invariant_id,
                     fixture=fx,
                     code=code,
                     test_hash=sha256(code.encode()),
@@ -216,7 +249,7 @@ async def run_variant(s: Settings, art: Any, variant: str) -> object | None:
     job = s.replay_inbox / f"{job_id}.json"
     spec = {
         "adapter": "checkout_v1",
-        "invariant": INVARIANT,
+        "invariant": art.invariant_id,
         "variant": variant,
         "fixture": art.fixture,
         "test_hash": art.test_hash,
@@ -322,7 +355,7 @@ async def verify_test(
         started: datetime = state.clock.now()
         results = [await run_variant(s, art, v) for v in VARIANTS]  # buggy, fixed
         outcomes = [
-            classify(r, v, art.test_hash, art.fixture_hash)
+            classify(r, v, art.test_hash, art.fixture_hash, art.invariant_id)
             for r, v in zip(results, VARIANTS, strict=True)
         ]
         finished: datetime = state.clock.now()
@@ -370,6 +403,7 @@ async def get_investigation(
 ) -> Investigation:
     async with _sessionmaker(request)() as session:
         await _owned_trace(session, project_id, id)
+        inc_inv = await _incident_invariant(session, project_id, id)
         a = (
             await session.execute(
                 _latest(analyses, project_id, analyses.c.incident_id, id)
@@ -398,6 +432,7 @@ async def get_investigation(
         test=_artifact_view(t) if t else None,
         verification=_verification_view(v, t) if v and t else None,
         replay_enabled=request.app.state.settings.replay_enabled,
+        supported_invariant=supported_invariant(inc_inv),
     )
 
 
@@ -407,7 +442,7 @@ def _artifact_view(t: Any) -> ArtifactView:
         incident_id=t.incident_id,
         adapter=t.adapter,
         invariant_id=t.invariant_id,
-        invariant_text=INVARIANT_TEXT,
+        invariant_text=INVARIANT_TEXT[t.invariant_id],
         fixture=t.fixture,
         code=t.code,
         test_hash=t.test_hash,

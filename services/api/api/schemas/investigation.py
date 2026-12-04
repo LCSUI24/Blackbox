@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, JsonValue, StringConstraints
 
 Outcome = Literal["FAIL_EXPECTED", "PASS", "INCONCLUSIVE"]
+SupportedInvariant = Literal["failed_checkout_keeps_balance", "checkout_debits_once"]
 
 
 class AnalysisView(BaseModel):
@@ -26,7 +27,7 @@ class ArtifactView(BaseModel):
     id: UUID
     incident_id: UUID
     adapter: Literal["checkout_v1"]
-    invariant_id: Literal["failed_checkout_keeps_balance"]
+    invariant_id: SupportedInvariant
     invariant_text: str
     fixture: dict[str, int]
     code: str
@@ -66,6 +67,7 @@ class Investigation(BaseModel):
     test: ArtifactView | None
     verification: VerificationView | None
     replay_enabled: bool
+    supported_invariant: SupportedInvariant | None
 
 
 class GenerateTestBody(BaseModel):

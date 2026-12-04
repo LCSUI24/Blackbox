@@ -16,7 +16,8 @@ import httpx
 from blackbox.redaction import redact
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from api.checkout_v1 import validate_fixture
+from api.checkout_v1 import DEBIT_INVARIANT, INVARIANT, validate_fixture
+from api.incidents import confirmed_violation
 from api.ingestion import _status_code
 from api.reads import _snapshot_side
 
@@ -56,13 +57,47 @@ def _parts(
     return snap, end, status, _snapshot_side(p, "pre"), _snapshot_side(p, "post")
 
 
+def _violations(
+    evs: Sequence[Any], invariant_id: str | None = None
+) -> list[tuple[Any, Any | None]]:
+    """Confirmed_Violations (of ``invariant_id`` if given) in Timeline_Order, each
+    with the ``state_snapshot`` its ``parent_event_id`` names, else None."""
+    snaps = {e.event_id: e for e in evs if e.type == "state_snapshot"}
+    return [
+        (e, snaps.get(e.parent_event_id))
+        for e in evs
+        if e.type == "domain_event"
+        and e.operation == "invariant_violation"
+        and confirmed_violation(e.safe_payload)
+        and invariant_id in (None, e.safe_payload["invariant_id"])
+    ]
+
+
 def _rules(**fields: Any) -> dict[str, Any]:
     return {"missing_context": [], "suggested_fix": "", **fields, "source": "rules"}
 
 
 def rule_fallback(evs: Sequence[Any]) -> dict[str, Any]:
-    """Deterministic analysis, labeled ``source: rules`` (Req 1.5, 1.6, 1.12)."""
+    """Deterministic analysis, labeled ``source: rules`` (Req 1.5, 1.6, 1.12, 5.6)."""
     snap, end, status, pre, post = _parts(evs)
+    resolved = [(r, s) for r, s in _violations(evs) if s is not None]
+    if resolved:  # any operation; an unresolved parent falls through
+        res, parent = resolved[0]
+        p = res.safe_payload
+        http = "" if status is None else f" while the request returned HTTP {status}"
+        return _rules(
+            root_cause=(
+                f"Hypothesis: business invariant {p['invariant_id']} was violated. "
+                f"Expected {p['expected']}, actual {p['actual']} "
+                f"(difference {p['actual'] - p['expected']}){http}."
+            ),
+            evidence_event_ids=[res.event_id, parent.event_id],
+            confidence="medium",
+            suggested_fix=(
+                "Check retries and repeated writes on the code path that changes "
+                "these fields."
+            ),
+        )
     b0, b1 = pre.get("balance"), post.get("balance")
     if (
         snap is not None
@@ -97,8 +132,58 @@ def rule_fallback(evs: Sequence[Any]) -> dict[str, Any]:
     )
 
 
-def derive_fixture(evs: Sequence[Any], completeness: str) -> dict[str, int] | None:
-    """The checkout_v1 Fixture, or None when Req 2.4 evidence is missing (Req 2.3)."""
+def _debit_fixture(evs: Sequence[Any], completeness: str) -> dict[str, int] | None:
+    """checkout_debits_once Fixture, amount only from ``input.amount`` (Req 5.2)."""
+    results = [
+        e
+        for e in evs
+        if e.type == "domain_event"
+        and e.operation in ("invariant_violation", "invariant_check")
+        and isinstance(e.safe_payload, dict)
+        and e.safe_payload.get("invariant_id") == DEBIT_INVARIANT
+    ]
+    pairs = _violations(evs, DEBIT_INVARIANT)
+    # pairs ⊆ results: the trace's only debit result must be a confirmed violation
+    if completeness != "complete" or len(results) != 1 or len(pairs) != 1:
+        return None
+    res, snap = pairs[0]
+    if snap is None or snap.operation != "checkout":
+        return None
+    pre, post, inp = (
+        _snapshot_side(snap.safe_payload, k) for k in ("pre", "post", "input")
+    )
+    # Any: checked by the `type(v) is int` test below, which mypy cannot narrow
+    b0: Any = pre.get("balance")
+    o0: Any = pre.get("order_count")
+    b1: Any = post.get("balance")
+    o1: Any = post.get("order_count")
+    amount: Any = inp.get("amount")
+    _, end, status, _, _ = _parts(evs)
+    payload = end.safe_payload if end is not None else None
+    route = payload.get("route") if isinstance(payload, dict) else None
+    if (
+        not all(type(v) is int for v in (b0, o0, b1, o1, amount))
+        or o1 != o0 + 1
+        or res.safe_payload["expected"] != b0 - amount
+        or res.safe_payload["actual"] != b1
+        or route != "/checkout"
+        or status != 200
+    ):
+        return None
+    return validate_fixture(
+        {"initial_balance": b0, "amount": amount, "initial_orders": o0}
+    )
+
+
+def derive_fixture(
+    evs: Sequence[Any], completeness: str, invariant: str = INVARIANT
+) -> dict[str, int] | None:
+    """The checkout_v1 Fixture for ``invariant``, or None when its evidence is
+    missing (Req 2.3, 2.4, 5.2)."""
+    if invariant == DEBIT_INVARIANT:
+        return _debit_fixture(evs, completeness)
+    if invariant != INVARIANT:
+        return None
     # checkout_v1 only: amount = pre - post is valid only for the observed partial
     # debit of a failed checkout, not a general fixture-derivation method (Req 2.9).
     snap, end, status, pre, post = _parts(evs)

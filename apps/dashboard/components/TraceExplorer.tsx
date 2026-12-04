@@ -5,8 +5,11 @@ import { EventInspector } from "@/components/EventInspector";
 import { RewindControls } from "@/components/RewindControls";
 import { StateCorruption } from "@/components/StateCorruption";
 import { StateDiff } from "@/components/StateDiff";
+import { InvariantEvidence } from "@/components/InvariantEvidence";
 import { Timeline } from "@/components/Timeline";
 import { Panel } from "@/components/ui";
+import { failedCheckoutEvidence } from "@/lib/diff";
+import { invariantResults } from "@/lib/invariants";
 import {
   clampStep,
   formatOffset,
@@ -16,7 +19,7 @@ import {
   stateAtStep,
   stepForKey,
 } from "@/lib/rewind";
-import type { EventView } from "@/lib/types";
+import type { Completeness, EventView } from "@/lib/types";
 
 /**
  * Three-pane rewind view (Req 12.2–12.6, 12.10, 12.11, 12.13, 12.14). Snapshots come from the
@@ -24,13 +27,17 @@ import type { EventView } from "@/lib/types";
  */
 export function TraceExplorer({
   events,
+  completeness,
   rawStep,
 }: {
   events: EventView[];
+  completeness: Completeness;
   rawStep: string | string[] | undefined;
 }) {
   const n = events.length;
   const snapshots = useMemo(() => snapshotsFromEvents(events), [events]);
+  const results = useMemo(() => invariantResults(events), [events]);
+  const supported = useMemo(() => failedCheckoutEvidence(events, completeness), [events, completeness]);
   const offsets = useMemo(() => offsetsMs(events), [events]);
   const types = useMemo(() => events.map((e) => e.type), [events]);
   const [step, setStep] = useState<number | null>(() => parseStep(rawStep, n));
@@ -90,7 +97,11 @@ export function TraceExplorer({
         title={shown === null ? "State" : `Recorded state at step ${shown}`}
         label={shown === null ? "State" : `State: recorded at step ${shown}`}
       >
-        <StateCorruption snapshot={snapshot} />
+        {results.length > 0 ? (
+          <InvariantEvidence results={results} onSelect={select} />
+        ) : (
+          <StateCorruption snapshot={snapshot} supported={supported} />
+        )}
         <StateDiff snapshot={snapshot} />
       </Panel>
     </div>

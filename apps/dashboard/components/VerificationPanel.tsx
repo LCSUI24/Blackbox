@@ -72,20 +72,33 @@ export function failingAssertion(output: string): string | null {
   return output.match(/^(?:E\s+)?AssertionError\b.*$/m)?.[0].replace(/^E\s+/, "").trim() ?? null;
 }
 
-const ASSERT_EQ = /^(?:E[ \t]+)?(?:AssertionError:[ \t]*)?assert (-?\d+) == (-?\d+)[ \t]*$/m;
-/** `{actual, expected}` from the first `assert <int> == <int>` line, else null (Property 6). */
+// `assert <int> == <int>`, or pytest's rendering of the debit assertion `assert <int> == (<int> - <int>)`.
+const ASSERT_EQ = /^(?:E[ \t]+)?(?:AssertionError:[ \t]*)?assert (-?\d+) == (?:(-?\d+)|\((-?\d+) - (-?\d+)\))[ \t]*$/m;
+/** `{actual, expected}` from the first matching assertion line, else null (Property 6). */
 export function assertionBalances(output: string): { actual: number; expected: number } | null {
   const m = ASSERT_EQ.exec(output);
   if (!m) return null;
-  const actual = Number(m[1]);
-  const expected = Number(m[2]);
-  return Number.isSafeInteger(actual) && Number.isSafeInteger(expected) ? { actual, expected } : null;
+  const ints = [m[1], m[2], m[3], m[4]].map((s) => (s === undefined ? 0 : Number(s)));
+  if (!ints.every(Number.isSafeInteger)) return null;
+  const [actual, single, a, b] = ints;
+  const expected = m[2] !== undefined ? single : a - b;
+  return Number.isSafeInteger(expected) ? { actual, expected } : null;
+}
+
+/** Expected balance per invariant from the artifact fixture (7.9); null when not computable. */
+function expectedBalance(test: TestArtifact): number | null {
+  const { initial_balance: i, amount } = test.fixture;
+  if (!Number.isSafeInteger(i)) return null;
+  if (test.invariant_id === "failed_checkout_keeps_balance") return i;
+  if (test.invariant_id === "checkout_debits_once" && Number.isSafeInteger(amount)) {
+    return Number.isSafeInteger(i - amount) ? i - amount : null;
+  }
+  return null;
 }
 
 /** Balances backed by stored evidence only; null means "Not available" (Req 7.2, 7.3). */
 export function balanceEvidence(test: TestArtifact | null, v: Verification) {
-  const fx = test?.id === v.test_artifact_id ? test.fixture.initial_balance : undefined;
-  const expected = Number.isSafeInteger(fx) ? (fx as number) : null;
+  const expected = test !== null && test.id === v.test_artifact_id ? expectedBalance(test) : null;
   const parsed = assertionBalances(failingAssertion(v.buggy.output) ?? "");
   return {
     expected,
@@ -135,14 +148,21 @@ function BalancePanel({ test, verification }: { test: TestArtifact | null; verif
   const { expected, buggyActual, fixedHeld } = balanceEvidence(test, verification);
   const max = Math.max(1, expected ?? 0, buggyActual ?? 0);
   const gap = expected !== null && buggyActual !== null ? expected - buggyActual : 0;
+  const debit = test?.invariant_id === "checkout_debits_once";
   return (
     <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-line-strong bg-surface p-4">
       <h3 className="flex items-center gap-2 font-mono text-sm font-semibold">
         <Wallet aria-hidden="true" className="size-4 shrink-0 text-fg-muted" />
-        Balance after the failed checkout
+        {debit ? "Balance after the successful checkout" : "Balance after the failed checkout"}
       </h3>
       <dl className="flex flex-col gap-3">
-        <BarRow label="Expected" note="fixture initial_balance" value={expected} max={max} tone="neutral">
+        <BarRow
+          label="Expected"
+          note={debit ? "fixture initial_balance − amount" : "fixture initial_balance"}
+          value={expected}
+          max={max}
+          tone="neutral"
+        >
           {expected === null ? NA : formatRupiah(expected)}
         </BarRow>
         <BarRow label="Buggy run" note="from the failing assertion" value={buggyActual} max={max} tone="incident">

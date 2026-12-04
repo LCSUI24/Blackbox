@@ -15,9 +15,16 @@ START, SNAP, END = (UUID(int=i) for i in (1, 2, 3))
 LLM_KEY = "SEEDED-SECRET-1"
 
 
-def ev(eid: UUID, seq: int, type_: str, op: str, payload: Any) -> SimpleNamespace:
+def ev(
+    eid: UUID, seq: int, type_: str, op: str, payload: Any, parent: Any = None
+) -> SimpleNamespace:
     return SimpleNamespace(
-        event_id=eid, sequence=seq, type=type_, operation=op, safe_payload=payload
+        event_id=eid,
+        sequence=seq,
+        type=type_,
+        operation=op,
+        safe_payload=payload,
+        parent_event_id=parent,
     )
 
 
@@ -29,9 +36,9 @@ def snap(b0: Any, b1: Any, o0: Any = 0, o1: Any = 0, eid: UUID = SNAP) -> Any:
     return ev(eid, 2, "state_snapshot", "checkout", payload)
 
 
-def end(status: Any = 500, route: str = "/checkout") -> SimpleNamespace:
+def end(status: Any = 500, route: str = "/checkout", seq: int = 3) -> SimpleNamespace:
     payload = {"method": "POST", "route": route, "status_code": status}
-    return ev(END, 3, "request_end", "http", payload)
+    return ev(END, seq, "request_end", "http", payload)
 
 
 def demo(b1: Any = 350_000, status: Any = 500, **kw: Any) -> list[Any]:
@@ -117,6 +124,187 @@ def test_derive_fixture_demo() -> None:
 )
 def test_derive_fixture_rejects(evs: list[Any], completeness: str) -> None:
     assert a.derive_fixture(evs, completeness) is None
+
+
+# Double-charge shapes as the demo emits them (test_checkout_instrumented).
+DEBIT = "checkout_debits_once"
+RES, OTHER = UUID(int=4), UUID(int=6)
+DEBIT_FX = {"initial_balance": 500_000, "amount": 150_000, "initial_orders": 0}
+
+
+def result(
+    expected: Any = 350_000,
+    actual: Any = 200_000,
+    parent: Any = SNAP,
+    eid: UUID = RES,
+    inv: str = DEBIT,
+    res: str = "VIOLATED",
+    missing: Any = (),
+) -> SimpleNamespace:
+    op = "invariant_violation" if res == "VIOLATED" else "invariant_check"
+    payload = {
+        "invariant_id": inv,
+        "result": res,
+        "expected": expected,
+        "actual": actual,
+        "missing": list(missing),
+    }
+    return ev(eid, 3, "domain_event", op, payload, parent)
+
+
+def double(
+    pre: Any = None,
+    post: Any = None,
+    inp: Any = None,
+    res: Any = None,
+    status: Any = 200,
+    route: str = "/checkout",
+    op: str = "checkout",
+) -> list[Any]:
+    payload = {
+        "pre": {"balance": 500_000, "order_count": 0} if pre is None else pre,
+        "post": {"balance": 200_000, "order_count": 1} if post is None else post,
+        "input": {"amount": 150_000} if inp is None else inp,
+    }
+    return [
+        ev(START, 1, "request_start", "POST", {"method": "POST"}),
+        ev(SNAP, 2, "state_snapshot", op, payload),
+        result() if res is None else res,
+        end(status, route, seq=4),
+    ]
+
+
+DOUBLE = double()
+
+
+def test_rule_fallback_generic_for_non_checkout_operation() -> None:
+    snap_ = ev(
+        SNAP, 2, "state_snapshot", "reserve_stock",
+        {"pre": {"stock": 10}, "post": {"stock": 7}},
+    )  # fmt: skip
+    res = result(expected=9, actual=7, inv="stock_decrements_once")
+    evs = [BUGGY[0], snap_, res, end(200, "/reserve", seq=4)]
+    r = a.rule_fallback(evs)
+    assert r["root_cause"] == (
+        "Hypothesis: business invariant stock_decrements_once was violated. "
+        "Expected 9, actual 7 (difference -2) while the request returned HTTP 200."
+    )
+    assert r["evidence_event_ids"] == [RES, SNAP]
+    assert (r["confidence"], r["source"]) == ("medium", "rules")
+    assert r["suggested_fix"]
+
+
+def test_rule_fallback_double_charge() -> None:
+    r = a.rule_fallback(DOUBLE)
+    assert r["root_cause"] == (
+        "Hypothesis: business invariant checkout_debits_once was violated. "
+        "Expected 350000, actual 200000 (difference -150000) while the request "
+        "returned HTTP 200."
+    )
+    assert r["evidence_event_ids"] == [RES, SNAP]
+    assert (r["confidence"], r["source"]) == ("medium", "rules")
+    no_end = a.rule_fallback(DOUBLE[:3])["root_cause"]
+    assert no_end.endswith("(difference -150000).") and "HTTP" not in no_end
+
+
+@pytest.mark.parametrize("parent", [UUID(int=77), None, END])
+def test_rule_fallback_unresolved_parent_falls_through(parent: Any) -> None:
+    r = a.rule_fallback(double(res=result(parent=parent)))
+    assert "insufficient evidence" in r["root_cause"].lower()
+    assert (r["evidence_event_ids"], r["confidence"]) == ([], "low")
+    # the failed-checkout branch still answers when the result is unresolved
+    r = a.rule_fallback([*BUGGY, result(parent=parent)])
+    assert r["root_cause"].startswith("Hypothesis: non-atomic debit")
+    assert r["evidence_event_ids"] == [SNAP, END]
+
+
+@pytest.mark.parametrize(
+    "res",
+    [
+        result(res="PASS", expected=350_000, actual=350_000),
+        result(missing=["input.amount"]),
+        result(actual="200000"),
+        result(expected=True),
+        result(actual=2**53),
+        result(inv=""),
+    ],
+    ids=["pass", "missing", "str", "bool", "unsafe", "no-id"],
+)
+def test_rule_fallback_ignores_unconfirmed_results(res: Any) -> None:
+    r = a.rule_fallback(double(res=res))
+    assert (r["evidence_event_ids"], r["confidence"]) == ([], "low")
+
+
+def test_derive_fixture_debit_demo() -> None:
+    assert a.derive_fixture(DOUBLE, "complete", DEBIT) == DEBIT_FX
+    # the failed-checkout derivation does not accept the double-charge trace
+    assert a.derive_fixture(DOUBLE, "complete") is None
+    assert a.derive_fixture(DOUBLE, "complete", "other_invariant") is None
+
+
+@pytest.mark.parametrize(
+    ("evs", "completeness"),
+    [
+        (DOUBLE, "incomplete"),
+        ([e for e in DOUBLE if e.type != "state_snapshot"], "complete"),
+        ([e for e in DOUBLE if e.type != "domain_event"], "complete"),
+        (double(res=result(res="PASS", actual=350_000)), "complete"),
+        (double(res=result(inv="other")), "complete"),
+        (double(res=result(missing=["input.amount"])), "complete"),
+        (double(res=result(parent=UUID(int=77))), "complete"),
+        (double(res=result(parent=None)), "complete"),
+        (double(op="inventory"), "complete"),
+        ([*DOUBLE, result(eid=OTHER, actual=50_000)], "complete"),
+        ([*DOUBLE, result(eid=OTHER)], "complete"),
+        ([*DOUBLE, result(eid=OTHER, res="PASS", actual=350_000)], "complete"),
+        (double(res=result(expected=349_999)), "complete"),
+        (double(res=result(actual=200_001)), "complete"),
+        (double(post={"balance": 200_000, "order_count": 2}), "complete"),
+        (double(post={"balance": 200_000, "order_count": 0}), "complete"),
+        (double(post={"balance": 200_000}), "complete"),
+        (double(pre={"balance": "500000", "order_count": 0}), "complete"),
+        (double(route="/other"), "complete"),
+        (double(status=500), "complete"),
+        (DOUBLE[:3], "complete"),
+        (double(inp={"amount": "150000"}), "complete"),
+        (double(inp={"amount": 150_000.0}), "complete"),
+        (double(inp={"amount": True}), "complete"),
+        (double(inp={}), "complete"),
+        (
+            double(
+                pre={"balance": 10**9 + 1, "order_count": 0},
+                post={"balance": 10**9 + 1 - 300_000, "order_count": 1},
+                res=result(10**9 + 1 - 150_000, 10**9 + 1 - 300_000),
+            ),
+            "complete",
+        ),
+        (
+            double(
+                inp={"amount": 0},
+                post={"balance": 500_000, "order_count": 1},
+                res=result(500_000, 500_000),  # consistent, only amount is out of range
+            ),
+            "complete",
+        ),
+        (
+            double(
+                pre={"balance": 500_000, "order_count": 101},
+                post={"balance": 200_000, "order_count": 102},
+            ),
+            "complete",
+        ),
+        (
+            double(
+                pre={"balance": 100_000, "order_count": 0},
+                post={"balance": -200_000, "order_count": 1},
+                res=result(-50_000, -200_000),
+            ),
+            "complete",
+        ),
+    ],
+)
+def test_derive_fixture_debit_rejects(evs: list[Any], completeness: str) -> None:
+    assert a.derive_fixture(evs, completeness, DEBIT) is None
 
 
 IDS = {SNAP, END}

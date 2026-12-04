@@ -84,6 +84,7 @@ const inv = (over: Partial<Investigation> = {}): Investigation => ({
   test: null,
   verification: null,
   replay_enabled: true,
+  supported_invariant: "failed_checkout_keeps_balance",
   ...over,
 });
 
@@ -128,9 +129,9 @@ describe("InvestigationPanel", () => {
     expect(button(html, "Generate test")).toContain(DISABLED);
     expect(html).toContain("I approve this invariant");
 
-    expect(requestTest(INCIDENT, false)).toBeNull();
+    expect(requestTest(INCIDENT, false, "failed_checkout_keeps_balance")).toBeNull();
     expect(generateTest).not.toHaveBeenCalled();
-    await requestTest(INCIDENT, true);
+    await requestTest(INCIDENT, true, "failed_checkout_keeps_balance");
     expect(generateTest).toHaveBeenCalledExactlyOnceWith(INCIDENT, {
       invariant_id: "failed_checkout_keeps_balance",
       approved: true,
@@ -402,5 +403,87 @@ describe("visual-redesign investigation and verification", () => {
     expect(balanceEvidence(null, tb)).toMatchObject({ expected: null, buggyActual: null });
     expect(balanceEvidence({ ...test, id: "other" }, tb)).toMatchObject({ expected: null, buggyActual: null });
     expect(balanceEvidence(test, tb)).toEqual({ expected: 500000, buggyActual: 350000, fixedHeld: true });
+  });
+});
+describe("business-invariant-engine 7.1", () => {
+  const DEBIT_ASSERTION = "AssertionError: assert 200000 == (500000 - 150000)"; // recorded in task 3.2
+  const debitTest: TestArtifact = {
+    ...test,
+    invariant_id: "checkout_debits_once",
+    invariant_text: "A successful checkout debits the balance once, by the order amount",
+  };
+  const debitRun = { ...verification, buggy: run("buggy", "FAIL_EXPECTED", `x\n${DEBIT_ASSERTION}\n`) };
+
+  beforeEach(() => vi.mocked(generateTest).mockClear());
+
+  it("sends the incident's supported_invariant on generate", async () => {
+    await requestTest(INCIDENT, true, "checkout_debits_once");
+    expect(generateTest).toHaveBeenCalledExactlyOnceWith(INCIDENT, { invariant_id: "checkout_debits_once", approved: true });
+    expect(view({ inv: inv({ supported_invariant: "checkout_debits_once" }) })).toContain(debitTest.invariant_text);
+  });
+
+  it("disables Approve and Generate with a reason when no invariant is supported", () => {
+    const html = view({ inv: inv({ supported_invariant: null }), approved: true });
+    expect(button(html, "Generate test")).toContain(DISABLED);
+    expect(html).toMatch(/<input type="checkbox"[^>]*disabled=""/);
+    expect(html).toContain("Replay not supported for this invariant");
+    expect(requestTest(INCIDENT, true, null)).toBeNull();
+    expect(generateTest).not.toHaveBeenCalled();
+    expect(view()).not.toContain("Replay not supported");
+  });
+
+  it("parses the debit assertion and gives balances per invariant", () => {
+    expect(assertionBalances(DEBIT_ASSERTION)).toEqual({ actual: 200000, expected: 350000 });
+    expect(balanceEvidence(debitTest, debitRun)).toEqual({ expected: 350000, buggyActual: 200000, fixedHeld: true });
+    expect(region(view({ inv: inv({ test: debitTest, verification: debitRun }) }), "Verify")).toContain(
+      "Balance after the successful checkout",
+    );
+    // Failed-checkout artifact against the debit line: expected 500000 ≠ parsed 350000.
+    expect(balanceEvidence(test, debitRun).buggyActual).toBeNull();
+    expect(balanceEvidence({ ...debitTest, id: "other" }, debitRun)).toMatchObject({ expected: null, buggyActual: null });
+    const unknown = { ...debitTest, invariant_id: "other" } as unknown as TestArtifact;
+    expect(balanceEvidence(unknown, debitRun)).toMatchObject({ expected: null, buggyActual: null });
+    const mismatch = { ...debitRun, buggy: run("buggy", "FAIL_EXPECTED", "AssertionError: assert 200000 == (500000 - 1)") };
+    expect(balanceEvidence(debitTest, mismatch)).toMatchObject({ expected: 350000, buggyActual: null });
+  });
+
+  it("labels an HTTP 200 invariant incident in the header", async () => {
+    const { IncidentHeader } = await import("@/components/IncidentHeader");
+    const trace = {
+      id: "t",
+      started_at: null,
+      ended_at: null,
+      last_received_at: "2026-12-01T10:00:00Z",
+      status: 200,
+      completeness: "complete" as const,
+      anomalies: [],
+      out_of_order_count: 0,
+      event_count: 6,
+      incident_id: INCIDENT,
+      method: "POST",
+      route: "/checkout",
+      status_code: 200,
+      duration_ms: 12,
+    };
+    const incident = {
+      id: INCIDENT,
+      trace_id: "t",
+      status: "OPEN" as const,
+      trigger: "invariant_violation" as const,
+      invariant_id: "checkout_debits_once",
+      opened_at: "2026-12-01T10:00:00Z",
+      last_seen_at: "2026-12-01T10:00:00Z",
+      method: "POST",
+      route: "/checkout",
+      status_code: 200,
+      completeness: "complete" as const,
+    };
+    expect(renderToStaticMarkup(<IncidentHeader trace={trace} incident={incident} />)).toContain(
+      "HTTP 200 · Business invariant violated",
+    );
+    const failed = { ...incident, trigger: "http_5xx" as const };
+    expect(
+      renderToStaticMarkup(<IncidentHeader trace={{ ...trace, status: 500, status_code: 500 }} incident={failed} />),
+    ).not.toContain("Business invariant violated");
   });
 });

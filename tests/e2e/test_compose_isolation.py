@@ -104,9 +104,10 @@ for p in ("testing.py", "buggy/service.py", "fixed/service.py", "api/checkout_v1
 SELF_CHECK = """
 import json, pathlib, subprocess, sys, tempfile
 from api import checkout_v1 as c
+inv = sys.argv[1] if len(sys.argv) > 1 else c.INVARIANT
 f = {"initial_balance": 500000, "amount": 150000, "initial_orders": 0}
-job = {"adapter": "checkout_v1", "invariant": c.INVARIANT, "variant": "buggy",
-       "fixture": f, "test_hash": c.sha256(c.render(f).encode()),
+job = {"adapter": "checkout_v1", "invariant": inv, "variant": "buggy",
+       "fixture": f, "test_hash": c.sha256(c.render(f, inv).encode()),
        "fixture_hash": c.sha256(c.fixture_json(f))}
 root = pathlib.Path(tempfile.mkdtemp())
 inbox, outbox = root / "in", root / "out"
@@ -132,4 +133,23 @@ def test_replay_self_check() -> None:
     host_hash = c.sha256(c.render(job["fixture"]).encode())
     assert job["test_hash"] == host_hash, "image template differs from the repo"
     outcome = c.classify(res, "buggy", job["test_hash"], job["fixture_hash"])
+    assert outcome == "FAIL_EXPECTED"
+
+
+def test_replay_self_check_debit() -> None:
+    inv = c.DEBIT_INVARIANT
+    r = _compose("exec", "-T", "replay-sandbox", "python", "-", inv, stdin=SELF_CHECK)
+    assert r.returncode == 0, r.stderr[-2000:]
+    out = json.loads(r.stdout.strip().splitlines()[-1])
+    job, res = out["job"], out["result"]
+    assert job["invariant"] == inv
+    assert res["status"] == "ran"
+    expected = {
+        v: c.sha256((DEMO / v / "service.py").read_bytes()) for v in ("buggy", "fixed")
+    }
+    assert res["code_sha256"] == expected, "image code differs from the repo"
+    host_hash = c.sha256(c.render(job["fixture"], inv).encode())
+    assert job["test_hash"] == host_hash == res["test_hash"], "template differs"
+    assert res["failing_line"] == c.DEBIT_LINE, res["output"]
+    outcome = c.classify(res, "buggy", host_hash, job["fixture_hash"], inv)
     assert outcome == "FAIL_EXPECTED"

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from app import create_app
 from fastapi.testclient import TestClient
-from testing import checkout_db, fail_order_insert  # noqa: F401  # fixtures
+from testing import checkout_db, fail_order_insert, lose_commit_ack  # noqa: F401
 
 
 @pytest.fixture

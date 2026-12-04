@@ -46,11 +46,11 @@ export function fieldDiff(
 
 export type Corruption = { pre: number; post: number; difference: number };
 
-const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const isInt = (v: unknown): v is number => Number.isSafeInteger(v);
 
 /**
- * Balance went down while `order_count` did not change (equal, or absent on both sides), from
- * one recorded snapshot only (Req 5.3). Otherwise null.
+ * Balance went down while `order_count` stayed equal, both safe integers on both sides of one
+ * recorded snapshot (Req 5.3; business-invariant-engine 7.8). Otherwise null.
  */
 export function detectCorruption(
   pre: Record<string, unknown>,
@@ -58,9 +58,21 @@ export function detectCorruption(
 ): Corruption | null {
   const a = pre.balance;
   const b = post.balance;
-  if (!isNum(a) || !isNum(b) || b >= a) return null;
-  const inPre = Object.hasOwn(pre, "order_count");
-  if (inPre !== Object.hasOwn(post, "order_count")) return null;
-  if (inPre && !jsonEqual(pre.order_count, post.order_count)) return null;
+  if (!isInt(a) || !isInt(b) || b >= a) return null;
+  if (!isInt(pre.order_count) || pre.order_count !== post.order_count) return null;
   return { pre: a, post: b, difference: a - b };
+}
+
+type TraceEvent = { type: string; operation: string; safe_payload: unknown };
+
+/**
+ * The trace supports the failed-checkout reading (7.8): complete, exactly one `checkout`
+ * snapshot, and a last `request_end` with an integer status ≥ 500.
+ */
+export function failedCheckoutEvidence(events: readonly TraceEvent[], completeness: string): boolean {
+  if (completeness !== "complete") return false;
+  if (events.filter((e) => e.type === "state_snapshot" && e.operation === "checkout").length !== 1) return false;
+  const end = events.findLast((e) => e.type === "request_end")?.safe_payload;
+  const status = isObject(end) ? end.status_code : undefined;
+  return isInt(status) && status >= 500;
 }

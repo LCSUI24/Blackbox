@@ -1,0 +1,334 @@
+{
+  "pbtResults": {
+    "1.1 Implement `blackbox/invariants.py` and the `init(invariants=...)` validation": {
+      "status": "passed",
+      "lastRunTimestamp": 1796354953534
+    },
+    "1.2 Wire `inputs=` and Result_Events into `capture_state`": {
+      "status": "passed",
+      "lastRunTimestamp": 1796355226133
+    },
+    "3.1 Add `DEBIT_TEMPLATE`, invariant-keyed classification and the fingerprint verdict rule": {
+      "status": "passed",
+      "lastRunTimestamp": 1796356444674
+    },
+    "5.2 Extend `analysis.py`: generic invariant fallback and checkout debit fixture": {
+      "status": "passed",
+      "lastRunTimestamp": 1796358046801
+    },
+    "5.1 Write migration `0004_invariant_artifacts` and the activity upper bound": {
+      "status": "passed",
+      "lastRunTimestamp": 1796358195752
+    },
+    "5.3 Validate structured violations at ingestion; wire `supported_invariant`, generation by invariant and verification by invariant": {
+      "status": "passed",
+      "lastRunTimestamp": 1796359863276
+    }
+  },
+  "executionHistory": {
+    "1.1 Implement `blackbox/invariants.py` and the `init(invariants=...)` validation": [
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796354504589
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796354538724
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796354999683
+      }
+    ],
+    "1.2 Wire `inputs=` and Result_Events into `capture_state`": [
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796354504661
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796354999982
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796355332219
+      }
+    ],
+    "2.1 Implement the lost-commit-ack injection, both services, the demo scenario, and characterization and regression tests": [
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796354504728
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796355333005
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796356120394
+      }
+    ],
+    "3.1 Add `DEBIT_TEMPLATE`, invariant-keyed classification and the fingerprint verdict rule": [
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796354504789
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796356121523
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796356804072
+      }
+    ],
+    "3.2 Render the job's invariant in the sandbox runner and prove both invariants on the host": [
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796354504857
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796356804776
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796357023753
+      }
+    ],
+    "4. Checkpoint - Engine, demo and replay proven on the host": [
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796354504907
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796357024760
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796357699363
+      }
+    ],
+    "5.1 Write migration `0004_invariant_artifacts` and the activity upper bound": [
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796354504951
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796357700227
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796358315206
+      }
+    ],
+    "5.2 Extend `analysis.py`: generic invariant fallback and checkout debit fixture": [
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796354504995
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796357701266
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796358316155
+      }
+    ],
+    "5.3 Validate structured violations at ingestion; wire `supported_invariant`, generation by invariant and verification by invariant": [
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796354505041
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796358316614
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796359906796
+      },
+      {
+        "executionId": "fbd242e0-a5cb-4c96-80fb-1dbbb92d3c99",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796367007731
+      },
+      {
+        "executionId": "fbd242e0-a5cb-4c96-80fb-1dbbb92d3c99",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796367015853
+      }
+    ],
+    "6.1 Extend the image self-check for the second template": [
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796354505090
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796359903338
+      },
+      {
+        "executionId": "fbd242e0-a5cb-4c96-80fb-1dbbb92d3c99",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796366089439
+      }
+    ],
+    "7.1 Add the double-charge playground option, invariant evidence, labels and `supported_invariant` wiring": [
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796354505145
+      },
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796359904301
+      },
+      {
+        "executionId": "fbd242e0-a5cb-4c96-80fb-1dbbb92d3c99",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796366501508
+      }
+    ],
+    "8.1 Write the Playwright double-charge journey beside the existing failure journey": [
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796354505201
+      },
+      {
+        "executionId": "fbd242e0-a5cb-4c96-80fb-1dbbb92d3c99",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796366502229
+      },
+      {
+        "executionId": "fbd242e0-a5cb-4c96-80fb-1dbbb92d3c99",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796366975619
+      }
+    ],
+    "9.1 Document reusable vs adapter-bound parts": [
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796354505249
+      },
+      {
+        "executionId": "fbd242e0-a5cb-4c96-80fb-1dbbb92d3c99",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796366502747
+      },
+      {
+        "executionId": "fbd242e0-a5cb-4c96-80fb-1dbbb92d3c99",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796366976054
+      }
+    ],
+    "10. Final checkpoint - Full suites": [
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796354505300
+      },
+      {
+        "executionId": "fbd242e0-a5cb-4c96-80fb-1dbbb92d3c99",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796366976316
+      },
+      {
+        "executionId": "fbd242e0-a5cb-4c96-80fb-1dbbb92d3c99",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796368619787
+      }
+    ],
+    "1. SDK rules and evaluation": [
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796355332320
+      }
+    ],
+    "2. Checkout-demo double-charge mechanism": [
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796356120478
+      }
+    ],
+    "3. Second template and replay proof": [
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796357023814
+      }
+    ],
+    "5. API support": [
+      {
+        "executionId": "2483b179-b78f-4c9f-b5be-aa6809ded92e",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796359906903
+      }
+    ],
+    "6. Compose sandbox image": [
+      {
+        "executionId": "fbd242e0-a5cb-4c96-80fb-1dbbb92d3c99",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796366089527
+      }
+    ],
+    "7. Dashboard": [
+      {
+        "executionId": "fbd242e0-a5cb-4c96-80fb-1dbbb92d3c99",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796366502015
+      }
+    ],
+    "8. End-to-end journeys": [
+      {
+        "executionId": "fbd242e0-a5cb-4c96-80fb-1dbbb92d3c99",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796366975802
+      }
+    ],
+    "9. Documentation": [
+      {
+        "executionId": "fbd242e0-a5cb-4c96-80fb-1dbbb92d3c99",
+        "chatSessionId": "sess_c2dec840-1ff5-4a03-aec7-391107bccbdf",
+        "timestamp": 1796366976152
+      }
+    ]
+  }
+}

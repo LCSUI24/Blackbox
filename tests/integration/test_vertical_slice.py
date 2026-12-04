@@ -112,6 +112,7 @@ def test_vertical_slice(
     assert events[1].safe_payload == {
         "pre": {"balance": 500_000, "order_count": 0},
         "post": {"balance": post, "order_count": 0},
+        "input": {"amount": 150_000},
     }
     assert events[2].safe_payload["status_code"] == 500
     assert events[2].safe_payload["route"] == "/checkout"

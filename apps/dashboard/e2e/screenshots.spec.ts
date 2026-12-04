@@ -94,4 +94,33 @@ test("capture documentation screenshots", async ({ page }) => {
 
   await page.goto("/incidents");
   await both(page, "incidents", () => expect(page.locator(`main a[href="${incident}"]:visible`).first()).toBeVisible());
+
+  // Double charge (business-invariant-engine 8.1): desktop only, same held-poll trick.
+  await page.goto("/demo");
+  let releaseDc!: () => void;
+  const heldDc = new Promise<void>((r) => (releaseDc = r));
+  let firstDc = true;
+  await page.unroute("**/api/traces/**");
+  await page.route("**/api/traces/**", async (route: Route) => {
+    if (firstDc) {
+      firstDc = false;
+      await heldDc;
+    }
+    await route.continue();
+  });
+  await page.getByRole("radio", { name: /^Double charge/ }).check();
+  await page.getByRole("radio", { name: /^Buggy/ }).check();
+  await runButton.click();
+  await both(page, "double-charge-result", () => expect(page.getByText(/more than the price$/)).toBeVisible({ timeout: 20_000 }), true);
+  releaseDc();
+
+  await page.waitForURL(new RegExp(`/incidents/${UUID}$`), { timeout: 20_000 });
+  await both(page, "double-charge-incident", () => expect(page.getByText("200,000", { exact: true })).toBeVisible(), true);
+  await analysis.getByRole("button", { name: "Analyze incident" }).click();
+  await expect(analysis.getByText("Rule-based fallback", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await testSection.getByRole("checkbox", { name: "I approve this invariant" }).check();
+  await testSection.getByRole("button", { name: "Generate test" }).click();
+  await expect(testSection.locator("pre")).toContainText("def test_checkout_debits_once", { timeout: 20_000 });
+  await verify.getByRole("button", { name: "Reproduce & verify" }).click();
+  await both(page, "double-charge-verification", () => expect(verify.getByText("Verified", { exact: true })).toBeVisible({ timeout: 100_000 }), true);
 });

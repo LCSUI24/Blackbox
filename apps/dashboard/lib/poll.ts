@@ -1,6 +1,6 @@
 // Honest demo polling (Req 19.5–19.8, CP-12). Pure: clock, sleep and fetch are injected.
 
-import type { Result, Scenario, TracePoll } from "@/lib/types";
+import type { Result, Scenario, TracePoll, Variant } from "@/lib/types";
 
 type PollFetchResult = Result<TracePoll>;
 
@@ -14,11 +14,16 @@ export type PollOutcome =
   | { kind: "ready"; href: string; summary: TracePoll }
   | { kind: "timeout"; latest: TracePoll | null };
 
-export function isTraceReady(s: TracePoll, scenario: Scenario): boolean {
+/** Runs that must open an incident: every failure, and a double charge on buggy (Req 7.1). */
+export function needsIncident(scenario: Scenario, variant: Variant): boolean {
+  return scenario === "failure" || (scenario === "double_charge" && variant === "buggy");
+}
+
+export function isTraceReady(s: TracePoll, scenario: Scenario, variant: Variant): boolean {
   return (
     s.status !== null &&
     s.completeness === "complete" &&
-    (scenario === "success" || s.incident_id !== null)
+    (!needsIncident(scenario, variant) || s.incident_id !== null)
   );
 }
 
@@ -33,6 +38,7 @@ export async function pollTrace(
   {
     traceId,
     scenario,
+    variant,
     intervalMs = 500,
     deadlineMs = 10_000,
     sleep,
@@ -40,6 +46,7 @@ export async function pollTrace(
   }: {
     traceId: string | null;
     scenario: Scenario;
+    variant: Variant;
     intervalMs?: number;
     deadlineMs?: number;
     sleep: (ms: number) => Promise<void>;
@@ -61,9 +68,10 @@ export async function pollTrace(
     }
     if (r?.ok) {
       latest = r.data;
-      if (isTraceReady(r.data, scenario)) {
-        const href =
-          scenario === "failure" ? `/incidents/${r.data.incident_id}` : `/traces/${traceId}`;
+      if (isTraceReady(r.data, scenario, variant)) {
+        const href = needsIncident(scenario, variant)
+          ? `/incidents/${r.data.incident_id}`
+          : `/traces/${traceId}`;
         return { kind: "ready", href, summary: r.data };
       }
     }

@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 
 from blackbox import context
 from blackbox.config import get_sdk
+from blackbox.invariants import evaluate
 from blackbox.redaction import redact
 from blackbox.schema import apply_schema
 
@@ -121,23 +122,35 @@ def capture_state(
     pre: Mapping[str, Any],
     post: Mapping[str, Any],
     parent_event_id: UUID | None = None,
+    inputs: Mapping[str, Any] | None = None,
 ) -> UUID | None:
-    """Record a ``state_snapshot`` with payload ``{"pre": ..., "post": ...}``.
+    """Record a ``state_snapshot`` with payload ``{"pre", "post"[, "input"]}``.
+
+    Then evaluates the Invariant_Rules registered for ``operation`` on the
+    redacted payload and enqueues one Result_Event per applicable rule
+    (``invariant_violation`` if ``VIOLATED``, else ``invariant_check``),
+    parented to the snapshot.
 
     Args:
         operation: Operation declared in ``safe_fields``; undeclared is dropped.
         pre: State before the operation; filtered by the operation schema.
         post: State after the operation; filtered by the same schema.
         parent_event_id: Optional ``event_id`` of the causing event.
+        inputs: Optional Operation_Input, filtered by
+            ``safe_fields["<operation>.input"]`` (none declared: ``{}``).
 
     Returns:
-        The new ``event_id``, or ``None`` if the event was dropped.
+        The new snapshot ``event_id``, or ``None`` if the event was dropped.
     """
-    if get_sdk() is None:
+    sdk = get_sdk()
+    if sdk is None:
         return None
     try:
         pre_result = _filter(operation, pre)
         post_result = _filter(operation, post)
+        in_result: tuple[dict[str, Any], list[str]] | None = None
+        if inputs is not None:
+            in_result = _filter(f"{operation}.input", inputs) or ({}, [])
     except Exception:
         _drop()
         return None
@@ -148,7 +161,28 @@ def capture_state(
         f"post.{f}" for f in post_result[1]
     ]
     payload = {"pre": pre_result[0], "post": post_result[0]}
-    return _enqueue("state_snapshot", operation, payload, missing, parent_event_id)
+    if in_result is not None:
+        payload["input"] = in_result[0]
+        missing += [f"input.{f}" for f in in_result[1]]
+    snap_id = _enqueue("state_snapshot", operation, payload, missing, parent_event_id)
+    rules = sdk.config.invariants.get(operation, ())
+    if snap_id is None or not rules:
+        return snap_id  # dropped snapshot: no orphan Result_Events
+    try:
+        redacted = redact(payload)
+    except Exception:
+        _drop()
+        return snap_id
+    for rule in rules:
+        try:
+            r = evaluate(rule, redacted)
+            if r is not None:
+                violated = r["result"] == "VIOLATED"
+                op = "invariant_violation" if violated else "invariant_check"
+                _enqueue("domain_event", op, r, None, snap_id)
+        except Exception:
+            _drop()
+    return snap_id
 
 
 def report_invariant_violation(

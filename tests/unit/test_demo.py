@@ -207,3 +207,40 @@ def test_success_ignores_enabled_global_toggle(
         350_000,
         1,
     )
+
+
+# (scenario, variant) -> (http_status, balance_after, order_count)
+OUTCOMES = {
+    ("success", "buggy"): (200, 350_000, 1),
+    ("success", "fixed"): (200, 350_000, 1),
+    ("failure", "buggy"): (500, 350_000, 0),
+    ("failure", "fixed"): (500, 500_000, 0),
+    ("double_charge", "buggy"): (200, 200_000, 1),
+    ("double_charge", "fixed"): (200, 350_000, 1),
+}
+
+
+@pytest.mark.parametrize("repeat", range(5))
+@pytest.mark.parametrize(("scenario", "variant"), list(OUTCOMES))
+def test_trigger_outcomes(
+    checkout_db: Path, scenario: str, variant: str, repeat: int
+) -> None:
+    r = _call("/demo/trigger", {"scenario": scenario, "variant": variant})
+    assert r.status_code == 200
+    body = r.json()
+    assert (body["http_status"], body["balance_after"], body["order_count"]) == (
+        OUTCOMES[(scenario, variant)]
+    )
+    assert body["balance_before"] == 500_000
+
+
+def test_success_ignores_enabled_global_lost_ack(
+    checkout_db: Path, lose_commit_ack: FailureToggle
+) -> None:
+    lose_commit_ack.enable()
+    body = _call("/demo/trigger", {"scenario": "success", "variant": "buggy"}).json()
+    assert (body["http_status"], body["balance_after"], body["order_count"]) == (
+        200,
+        350_000,
+        1,
+    )

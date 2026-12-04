@@ -170,4 +170,15 @@ describe("POST /api/demo/trigger", () => {
     expect(JSON.parse(String(init.body))).toEqual(VALID);
     expect(JSON.stringify(init.headers)).not.toContain(READ_KEY);
   });
+
+  it("allows the double_charge scenario", async () => {
+    const charged = { ...RESULT, http_status: 200, balance_after: 200_000, order_count: 1 };
+    const f = stubFetch(() => json(charged));
+    const body = { scenario: "double_charge", variant: "buggy" };
+    const res = await (await route())(post(URL_, body));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(charged);
+    const [[, init]] = f.upstreamCalls() as [[string, RequestInit]];
+    expect(JSON.parse(String(init.body))).toEqual(body);
+  });
 });

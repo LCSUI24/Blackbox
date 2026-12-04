@@ -28,9 +28,9 @@ services:
       BLACKBOX_BOOTSTRAP_PROJECT_IS_DEMO: "true"
       BLACKBOX_BOOTSTRAP_PROJECT_KEY: ${BLACKBOX_BOOTSTRAP_PROJECT_KEY:?set in .env}
       BLACKBOX_BOOTSTRAP_READ_KEY: ${BLACKBOX_BOOTSTRAP_READ_KEY:?set in .env}
-      # Explicit for local Compose; code and .env.example default to false. Enable on a
-      # hosted deployment only after the replay-sandbox isolation checks pass there.
-      BLACKBOX_REPLAY_ENABLED: "true"
+      # Off unless the environment enables it: set true in a local .env, and on a hosted
+      # deployment only after the replay-sandbox isolation checks pass there.
+      BLACKBOX_REPLAY_ENABLED: ${BLACKBOX_REPLAY_ENABLED:-false}
       BLACKBOX_LLM_BASE_URL: ${BLACKBOX_LLM_BASE_URL:-}
       BLACKBOX_LLM_API_KEY: ${BLACKBOX_LLM_API_KEY:-}
       BLACKBOX_LLM_MODEL: ${BLACKBOX_LLM_MODEL:-}

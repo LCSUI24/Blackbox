@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-from failure import OrderInsertError, fail_order_insert
+from failure import CommitAckLost, OrderInsertError, fail_order_insert, lose_commit_ack
 
 SEED_USER_ID = "00000000-0000-0000-0000-000000000001"
 
@@ -81,14 +81,31 @@ def count_orders(user_id: str) -> int:
     return int(row[0])
 
 
-def insert_order(conn: sqlite3.Connection, user_id: str, amount: int) -> None:
+def insert_order(
+    conn: sqlite3.Connection, user_id: str, amount: int, order_id: str | None = None
+) -> None:
     """INSERT one order on `conn` without committing; the caller commits."""
     if fail_order_insert.is_enabled():
         raise OrderInsertError("order insert failed (fail_order_insert enabled)")
     conn.execute(
         "INSERT INTO orders (id, user_id, amount) VALUES (?, ?, ?)",
-        (str(uuid.uuid4()), user_id, amount),
+        (order_id or str(uuid.uuid4()), user_id, amount),
     )
+
+
+def order_exists(conn: sqlite3.Connection, order_id: str) -> bool:
+    row = conn.execute("SELECT 1 FROM orders WHERE id = ?", (order_id,)).fetchone()
+    return row is not None
+
+
+def commit(conn: sqlite3.Connection, attempt: int) -> None:
+    """Commit; on attempt 0 with lose_commit_ack enabled, lose the acknowledgement.
+
+    The write is durable either way; only the caller's success signal is lost.
+    """
+    conn.commit()
+    if attempt == 0 and lose_commit_ack.is_enabled():
+        raise CommitAckLost("commit acknowledgement lost (lose_commit_ack enabled)")
 
 
 def _delete_users(conn: sqlite3.Connection, ids: list[str]) -> None:

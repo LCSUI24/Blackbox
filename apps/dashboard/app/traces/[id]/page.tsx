@@ -38,7 +38,7 @@ export default async function TracePage({
     <div className="flex flex-col gap-4">
       <IncidentHeader trace={trace.data} />
       <CompletenessBanner trace={trace.data} truncated={events.data.truncated} />
-      <TraceExplorer events={events.data.items} rawStep={step} />
+      <TraceExplorer events={events.data.items} completeness={trace.data.completeness} rawStep={step} />
     </div>
   );
 }

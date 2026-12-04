@@ -330,6 +330,7 @@ def test_investigation_nulls_then_latest_rows(env: Env, clock: FixedClock) -> No
         "test": None,
         "verification": None,
         "replay_enabled": False,
+        "supported_invariant": "failed_checkout_keeps_balance",
     }
     _analyze(env)
     clock.advance(timedelta(seconds=1))

@@ -15,7 +15,7 @@ export async function POST(req: Request): Promise<Response> {
   if (body instanceof Response) return body;
 
   const errors = allowlist(body, {
-    scenario: oneOf("success", "failure"),
+    scenario: oneOf("success", "failure", "double_charge"),
     variant: oneOf("buggy", "fixed"),
   });
   if (errors.length > 0) return validationError(errors);

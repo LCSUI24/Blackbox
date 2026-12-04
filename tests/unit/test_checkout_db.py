@@ -1,8 +1,9 @@
+import sqlite3
 from pathlib import Path
 
 import db
 import pytest
-from failure import FailureToggle, OrderInsertError
+from failure import CommitAckLost, FailureToggle, OrderInsertError
 
 
 def test_seed_and_reads(checkout_db: Path) -> None:
@@ -88,3 +89,39 @@ def test_delete_demo_user_refuses_non_demo_users(checkout_db: Path) -> None:
     assert _demo_ids() == []
     with pytest.raises(LookupError):
         db.read_balance(demo)
+
+
+def _debit(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        "UPDATE users SET balance = balance - 1 WHERE id = ?", (db.SEED_USER_ID,)
+    )
+
+
+@pytest.mark.parametrize("repeat", range(5))
+def test_commit_loses_ack_only_on_attempt_0_and_write_is_durable(
+    checkout_db: Path, lose_commit_ack: FailureToggle, repeat: int
+) -> None:
+    with db.connect() as conn:  # toggle off: plain commit
+        _debit(conn)
+        db.commit(conn, 0)
+    lose_commit_ack.enable()
+    with db.connect() as conn:
+        _debit(conn)
+        with pytest.raises(CommitAckLost):
+            db.commit(conn, 0)
+    assert db.read_balance(db.SEED_USER_ID) == 499_998  # durable despite the raise
+    with db.connect() as conn:
+        _debit(conn)
+        db.commit(conn, 1)  # retries never lose the ack
+    assert db.read_balance(db.SEED_USER_ID) == 499_997
+
+
+def test_insert_order_with_id_and_order_exists(checkout_db: Path) -> None:
+    order_id = "00000000-0000-0000-0000-0000000000aa"
+    with db.connect() as conn:
+        assert db.order_exists(conn, order_id) is False
+        db.insert_order(conn, db.SEED_USER_ID, 150_000, order_id)
+        conn.commit()
+    with db.connect() as conn:
+        assert db.order_exists(conn, order_id) is True
+    assert db.count_orders(db.SEED_USER_ID) == 1

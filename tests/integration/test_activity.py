@@ -296,6 +296,42 @@ def test_project_isolation(seeded: TestClient) -> None:
     assert body["verdicts"] == {"VERIFIED": 0, "NOT_VERIFIED": 1, "INCONCLUSIVE": 0}
 
 
+US = timedelta(microseconds=1)
+
+
+@pytest.mark.parametrize("query", ["", "?range=7d"])
+def test_now_counted_future_excluded(
+    client: TestClient, db_engine: AsyncEngine, query: str
+) -> None:
+    """business-invariant-engine R8.1, 9.4: a stamp at now counts, now+1µs does not."""
+    soon = FIXED_NOW + US
+    rows: list[TraceRow] = [
+        (T1, A, FIXED_NOW, 500, FIXED_NOW),
+        (T2, A, soon, 500, soon),
+    ]
+    latency = [(FIXED_NOW, {"duration_ms": 7}, "request_end")] + [
+        (soon, {"duration_ms": 9}, "request_end")
+    ]
+    verdicts = [(A, "VERIFIED", FIXED_NOW), (A, "NOT_VERIFIED", soon)]
+    asyncio.run(_seed(db_engine, rows, latency, verdicts))
+    body = _ok(client, query)
+    last = _ts(body["requests"][-1]["t"])
+    assert _counts(body["requests"]) == {last: 1}
+    assert _counts(body["incidents"]) == {last: 1}
+    assert (body["traces_total"], body["incidents_total"]) == (1, 1)
+    assert body["traces_with_incident"] == 1
+    assert body["status_classes"] == {**ZERO_CLASSES, "5xx": 1}
+    assert body["latency"][-1]["count"] == 1
+    assert body["latency_overall"] == {
+        "t": body["start"],
+        "p50": pytest.approx(7.0),
+        "p95": pytest.approx(7.0),
+        "count": 1,
+    }
+    assert body["verdicts"] == {"VERIFIED": 1, "NOT_VERIFIED": 0, "INCONCLUSIVE": 0}
+    assert _ts(body["end"]) > soon  # the excluded rows were inside the old window
+
+
 @pytest.mark.parametrize(
     ("query", "field"),
     [
@@ -363,7 +399,8 @@ def test_prop_buckets_complete_ordered_zero_filled(
     expected = dict.fromkeys(ts, 0)
     for _, _, last, _, _ in rows:
         floor = datetime.fromtimestamp(last.timestamp() // size * size, UTC)
-        if floor in expected:  # outside the window: excluded (R1.6)
+        # outside the window or after now: excluded (R1.6, business-invariant R8)
+        if floor in expected and last <= FIXED_NOW:
             expected[floor] += 1
     assert {_ts(p["t"]): p["count"] for p in body["requests"]} == expected
     assert body["traces_total"] == sum(expected.values())
@@ -372,8 +409,8 @@ def test_prop_buckets_complete_ordered_zero_filled(
 # Feature: visual-redesign, Property 2: Status classes partition traces
 # **Validates: Requirements 1.3**
 @_PROP
-# The 24h window is [13:00 the day before, 13:00): FIXED_NOW's bucket is the last.
-@given(specs=st.lists(st.tuples(st.integers(-23 * 3600, 3599), statuses), max_size=12))
+# Counted stamps lie in [13:00 the day before, FIXED_NOW]; later ones are excluded.
+@given(specs=st.lists(st.tuples(st.integers(-23 * 3600, 0), statuses), max_size=12))
 def test_prop_status_classes_partition(
     client: TestClient,
     db_engine: AsyncEngine,

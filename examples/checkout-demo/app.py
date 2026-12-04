@@ -18,7 +18,26 @@ from pydantic import BaseModel
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
-SAFE_FIELDS = {"checkout": {"balance": "int", "order_count": "int"}}
+SAFE_FIELDS = {
+    "checkout": {"balance": "int", "order_count": "int"},
+    "checkout.input": {"amount": "int"},
+}
+DEBIT_RULE = {
+    "id": "checkout_debits_once",
+    "operation": "checkout",
+    "when": [
+        {
+            "op": "==",
+            "left": "post.order_count",
+            "right": {"add": ["pre.order_count", 1]},
+        }
+    ],
+    "expect": {
+        "op": "==",
+        "left": "post.balance",
+        "right": {"sub": ["pre.balance", "input.amount"]},
+    },
+}
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +96,9 @@ def create_app(variant: str) -> FastAPI:
             ok = True
         except OrderInsertError:
             ok = False  # handled 500 (R1.3)
-        blackbox.capture_state("checkout", pre=pre, post=_state(user_id))  # R1.8/R2.8
+        blackbox.capture_state(  # R1.8/R2.8
+            "checkout", pre=pre, post=_state(user_id), inputs={"amount": body.amount}
+        )
         slot = capture_slot.get()
         if slot is not None:  # demo-triggered calls only; the response is unchanged
             slot["trace_id"] = get_trace_id()
@@ -108,6 +129,11 @@ def create_app_from_env() -> FastAPI | Starlette:
     if settings.db_path is not None:
         db.configure(settings.db_path)
     if settings.sdk_collector_url and key:
-        blackbox.init(settings.sdk_collector_url, key, safe_fields=SAFE_FIELDS)
+        blackbox.init(
+            settings.sdk_collector_url,
+            key,
+            safe_fields=SAFE_FIELDS,
+            invariants=[DEBIT_RULE],
+        )
     app = create_app(settings.variant)
     return compose(app) if settings.demo_enabled else app

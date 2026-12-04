@@ -120,7 +120,7 @@ export type Activity = {
 };
 
 // Demo_Service (examples/checkout-demo/demo.py)
-export type Scenario = "success" | "failure";
+export type Scenario = "success" | "failure" | "double_charge";
 export type Variant = "buggy" | "fixed";
 export type DemoTrigger = { scenario: Scenario; variant: Variant };
 export type DemoReset = { session_user_id: string };
@@ -141,6 +141,7 @@ export type TracePoll = Pick<
 >;
 
 // Investigation API (services/api/api/schemas/investigation.py).
+export type SupportedInvariant = "failed_checkout_keeps_balance" | "checkout_debits_once";
 export type Analysis = {
   id: string;
   incident_id: string;
@@ -158,7 +159,7 @@ export type TestArtifact = {
   id: string;
   incident_id: string;
   adapter: "checkout_v1";
-  invariant_id: "failed_checkout_keeps_balance";
+  invariant_id: SupportedInvariant;
   invariant_text: string;
   fixture: Record<string, number>;
   code: string;
@@ -201,6 +202,7 @@ export type Investigation = {
   test: TestArtifact | null;
   verification: Verification | null;
   replay_enabled: boolean;
+  supported_invariant: SupportedInvariant | null;
 };
 
 export type GenerateTest = { invariant_id: string; approved: boolean };

@@ -29,3 +29,12 @@ def fail_order_insert() -> Iterator[failure.FailureToggle]:
         yield failure.fail_order_insert
     finally:
         failure.fail_order_insert.disable()
+
+
+@pytest.fixture
+def lose_commit_ack() -> Iterator[failure.FailureToggle]:
+    """The global lost-commit-ack toggle, always disabled on teardown."""
+    try:
+        yield failure.lose_commit_ack
+    finally:
+        failure.lose_commit_ack.disable()

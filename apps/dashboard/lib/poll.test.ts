@@ -1,13 +1,27 @@
 import fc from "fast-check";
-import { describe, expect, test } from "vitest";
-import { type FetchTrace, pollTrace } from "./poll";
-import type { Result, Scenario, TracePoll } from "./types";
+import { describe, expect, it, test } from "vitest";
+import { type FetchTrace, needsIncident, pollTrace } from "./poll";
+import type { Result, Scenario, TracePoll, Variant } from "./types";
 
 // Independent reference for Trace_Ready (glossary), written without isTraceReady.
-function refReady(s: TracePoll, scenario: Scenario): boolean {
+const INCIDENT_RUNS = ["failure/buggy", "failure/fixed", "double_charge/buggy"];
+function refReady(s: TracePoll, scenario: Scenario, variant: Variant): boolean {
   if (s.status === null || s.completeness !== "complete") return false;
-  return scenario === "failure" ? s.incident_id !== null : true;
+  return INCIDENT_RUNS.includes(`${scenario}/${variant}`) ? s.incident_id !== null : true;
 }
+
+describe("needsIncident", () => {
+  it.each([
+    ["success", "buggy", false],
+    ["success", "fixed", false],
+    ["failure", "buggy", true],
+    ["failure", "fixed", true],
+    ["double_charge", "buggy", true],
+    ["double_charge", "fixed", false],
+  ] as const)("%s on %s → %s", (scenario, variant, want) => {
+    expect(needsIncident(scenario, variant)).toBe(want);
+  });
+});
 
 type Reply =
   | { kind: "data"; data: TracePoll } // partial, complete, incident-on-incomplete, ready
@@ -33,7 +47,8 @@ describe("Property 12: CP-12 Honest Demo Result", () => {
     // **Validates: Requirements 3.3, 19.5, 19.6, 19.7, 19.8**
     await fc.assert(
       fc.asyncProperty(
-        fc.constantFrom<Scenario>("success", "failure"),
+        fc.constantFrom<Scenario>("success", "failure", "double_charge"),
+        fc.constantFrom<Variant>("buggy", "fixed"),
         fc.option(uuidArb, { nil: null }),
         fc.array(replyArb, { minLength: 1, maxLength: 30 }),
         // Latencies up to 4 s: many exceed the remaining budget and get aborted.
@@ -41,7 +56,7 @@ describe("Property 12: CP-12 Honest Demo Result", () => {
         fc.option(fc.integer({ min: 50, max: 1_500 }), { nil: undefined }),
         fc.option(fc.integer({ min: 0, max: 5_000 }), { nil: undefined }),
         fc.integer({ min: 0, max: 1_000_000 }),
-        async (scenario, traceId, replies, latencies, intervalArg, deadlineArg, t0) => {
+        async (scenario, variant, traceId, replies, latencies, intervalArg, deadlineArg, t0) => {
           const intervalMs = intervalArg ?? 500;
           const deadlineMs = deadlineArg ?? 10_000;
           let t = t0;
@@ -82,6 +97,7 @@ describe("Property 12: CP-12 Honest Demo Result", () => {
           const out = await pollTrace(fetchTrace, {
             traceId,
             scenario,
+            variant,
             intervalMs: intervalArg,
             deadlineMs: deadlineArg,
             sleep,
@@ -104,7 +120,7 @@ describe("Property 12: CP-12 Honest Demo Result", () => {
           });
 
           const delivered = calls.flatMap((c) => (c.delivered ? [c.delivered] : []));
-          const firstReady = calls.findIndex((c) => c.delivered !== null && refReady(c.delivered, scenario));
+          const firstReady = calls.findIndex((c) => c.delivered !== null && refReady(c.delivered, scenario, variant));
 
           if (firstReady >= 0) {
             // 19.6: navigate on the first Trace_Ready summary, and stop polling there.
@@ -112,7 +128,7 @@ describe("Property 12: CP-12 Honest Demo Result", () => {
             expect(calls).toHaveLength(firstReady + 1);
             expect(out).toEqual({
               kind: "ready",
-              href: scenario === "failure" ? `/incidents/${s.incident_id}` : `/traces/${traceId}`,
+              href: INCIDENT_RUNS.includes(`${scenario}/${variant}`) ? `/incidents/${s.incident_id}` : `/traces/${traceId}`,
               summary: s,
             });
             return;
@@ -138,7 +154,7 @@ describe("Property 12: CP-12 Honest Demo Result", () => {
     const inc = "00000000-0000-0000-0000-0000000000bb";
     const partial: TracePoll = { id, status: 500, completeness: "incomplete", anomalies: ["missing_end"], incident_id: inc };
     const ready: TracePoll = { ...partial, completeness: "complete", anomalies: [] };
-    const opts = { traceId: id, scenario: "failure" as const, sleep: async (ms: number) => void (t += ms), now: () => t };
+    const opts = { traceId: id, scenario: "failure" as const, variant: "buggy" as const, sleep: async (ms: number) => void (t += ms), now: () => t };
 
     const stuck = await pollTrace(async () => ({ ok: true, data: partial }), opts);
     expect(stuck).toEqual({ kind: "timeout", latest: partial });

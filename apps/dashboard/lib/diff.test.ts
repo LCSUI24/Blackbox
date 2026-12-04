@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { expect, test } from "vitest";
 
-import { detectCorruption, fieldDiff } from "./diff";
+import { detectCorruption, failedCheckoutEvidence, fieldDiff } from "./diff";
 
 type Obj = Record<string, unknown>;
 
@@ -97,17 +97,15 @@ const corruptionPairArb = fc.tuple(sideArb, sideArb, fc.boolean()).map(([pre, po
 });
 
 test("Feature: visual-redesign, Property 5: detectCorruption is exact", () => {
-  // **Validates: Requirements 5.3**
-  const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+  // **Validates: Requirements 5.3** (business-invariant-engine 7.8: integers on both sides, order_count required)
+  const int = (v: unknown): v is number => Number.isSafeInteger(v);
   fc.assert(
     fc.property(corruptionPairArb, ([pre, post]) => {
-      const inPre = Object.hasOwn(pre, "order_count");
       const sameCount =
-        inPre === Object.hasOwn(post, "order_count") &&
-        (!inPre || canonical(pre.order_count) === canonical(post.order_count));
+        int(pre.order_count) && int(post.order_count) && canonical(pre.order_count) === canonical(post.order_count);
       const a = pre.balance;
       const b = post.balance;
-      const want = finite(a) && finite(b) && b < a && sameCount;
+      const want = int(a) && int(b) && b < a && sameCount;
       const got = detectCorruption(pre, post);
       expect(got !== null).toBe(want);
       if (got) expect(got).toEqual({ pre: a, post: b, difference: (a as number) - (b as number) });
@@ -126,4 +124,19 @@ test("detectCorruption examples from the checkout scenario", () => {
   expect(detectCorruption({ balance: 500000, order_count: 0 }, { balance: 350000, order_count: 1 })).toBeNull();
   expect(detectCorruption({ balance: 500000, order_count: 0 }, { balance: 500000, order_count: 0 })).toBeNull();
   expect(detectCorruption({}, {})).toBeNull();
+  // Absent order_count is no longer corruption (7.8).
+  expect(detectCorruption({ balance: 500000 }, { balance: 350000 })).toBeNull();
+});
+
+test("failedCheckoutEvidence needs a complete trace, one checkout snapshot and a 5xx end", () => {
+  const ev = (type: string, operation: string, safe_payload: unknown = {}) => ({ type, operation, safe_payload });
+  const snap = ev("state_snapshot", "checkout", { pre: { balance: 500000, order_count: 0 } });
+  const buggy = [ev("request_start", "POST /checkout"), snap, ev("request_end", "POST /checkout", { status_code: 500 })];
+  expect(failedCheckoutEvidence(buggy, "complete")).toBe(true);
+  expect(failedCheckoutEvidence(buggy, "incomplete")).toBe(false);
+  expect(failedCheckoutEvidence([buggy[0], buggy[2]], "complete")).toBe(false);
+  expect(failedCheckoutEvidence([buggy[0], snap, snap, buggy[2]], "complete")).toBe(false);
+  expect(failedCheckoutEvidence([buggy[0], snap, ev("request_end", "x", { status_code: 200 })], "complete")).toBe(false);
+  // A snapshot missing order_count passes the gate, but detectCorruption gives no callout.
+  expect(detectCorruption({ balance: 500000 }, { balance: 350000 })).toBeNull();
 });

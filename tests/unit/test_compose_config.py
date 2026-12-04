@@ -65,8 +65,8 @@ def test_sandbox_isolation(services: dict[str, Any]) -> None:
 def test_api_replay_mounts_and_flag(services: dict[str, Any]) -> None:
     api = services["api"]
     assert _mounts(api) == {"/replay/inbox": False, "/replay/outbox": True}
-    ok = str(api["environment"].get("BLACKBOX_REPLAY_ENABLED")) == "true"
-    assert ok, "api BLACKBOX_REPLAY_ENABLED must be true in local Compose"
+    flag = str(api["environment"].get("BLACKBOX_REPLAY_ENABLED"))
+    assert flag == "false", "hosted replay must stay off unless the env enables it"
 
 
 def test_env_example_defaults_replay_off() -> None:

@@ -5,10 +5,12 @@ runtime dependency. Env vars (``SDK_*``) are read in ``init`` only.
 """
 
 import os
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 from urllib.parse import urlsplit
 
+from blackbox.invariants import Rule, RuleError, validate_rules
 from blackbox.queue import DEFAULT_CAPACITY, EventQueue
 from blackbox.schema import _TYPES
 from blackbox.sender import BatchSender
@@ -30,6 +32,7 @@ class Config:
     queue_capacity: int = DEFAULT_CAPACITY
     allow_insecure_http: bool = False
     app_root: str = field(default_factory=os.getcwd)
+    invariants: dict[str, tuple[Rule, ...]] = field(default_factory=dict)
 
 
 @dataclass
@@ -54,6 +57,7 @@ def init(
     app_root: str | None = None,
     flush_interval_s: float = 1.0,
     start_sender: bool = True,
+    invariants: Sequence[Mapping[str, Any]] | None = None,
 ) -> SDK:
     """Validate config and install the process-wide SDK.
 
@@ -72,13 +76,16 @@ def init(
         start_sender: Start the background ``BatchSender`` (default True).
             Tests that read the queue directly pass False. A previous SDK's
             sender is stopped either way.
+        invariants: Invariant_Rules as data (see ``blackbox.invariants``),
+            validated against ``safe_fields`` and stored per operation.
 
     Returns:
         The installed ``SDK`` instance.
 
     Raises:
         ConfigurationError: Missing URL/key, bad URL, insecure non-local
-            ``http`` without the flag, bad capacity, or unknown schema type.
+            ``http`` without the flag, bad capacity, unknown schema type, or an
+            invalid invariant rule (message names id and path, never values).
     """
     global _sdk
     url = collector_url or os.environ.get("SDK_COLLECTOR_URL", "")
@@ -110,6 +117,10 @@ def init(
                 raise ConfigurationError(
                     f"safe_fields[{op!r}][{name!r}]: unknown type {type_name!r}"
                 )
+    try:
+        rules = validate_rules(invariants or [], schema)
+    except RuleError as e:
+        raise ConfigurationError(str(e)) from None
     config = Config(
         collector_url=url.rstrip("/"),
         project_key=key,
@@ -117,6 +128,7 @@ def init(
         queue_capacity=queue_capacity,
         allow_insecure_http=insecure,
         app_root=app_root or os.getcwd(),
+        invariants=rules,
     )
     if _sdk is not None and _sdk.sender is not None:
         _sdk.sender.stop()

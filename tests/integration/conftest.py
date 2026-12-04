@@ -15,7 +15,7 @@ import blackbox
 import pytest
 import uvicorn
 from api.main import create_app
-from app import SAFE_FIELDS
+from app import DEBIT_RULE, SAFE_FIELDS
 from blackbox import config as sdk_config
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -107,7 +107,11 @@ def sdk(collector_url: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     monkeypatch.setattr(sdk_config, "_sdk", None)  # restored after the test
     # Long interval: only the explicit flush delivers, so the test is deterministic.
     installed = blackbox.init(
-        collector_url, KEY, safe_fields=SAFE_FIELDS, flush_interval_s=60
+        collector_url,
+        KEY,
+        safe_fields=SAFE_FIELDS,
+        flush_interval_s=60,
+        invariants=[DEBIT_RULE],  # as the demo registers it in create_app_from_env
     )
     try:
         yield installed

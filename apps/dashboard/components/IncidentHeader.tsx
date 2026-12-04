@@ -31,6 +31,7 @@ export function IncidentHeader({
   trace: TraceSummary;
   incident?: IncidentItem;
 }) {
+  const status = trace.status_code ?? trace.status;
   return (
     <header className={`relative flex flex-col gap-4 overflow-hidden p-4 md:p-5 ${CARD}`}>
       {/* Accent edge: incident tone for incidents, brand for plain traces. */}
@@ -43,6 +44,11 @@ export function IncidentHeader({
         {incident ? (
           <>
             <StatusBadge kind="trigger" value={incident.trigger} />
+            {incident.trigger === "invariant_violation" && status !== null && status < 500 ? (
+              <span className="font-mono text-xs font-medium text-incident">
+                HTTP {status} · Business invariant violated
+              </span>
+            ) : null}
             <span className="rounded-md border border-line-strong px-1.5 py-0.5 font-mono text-xs font-medium text-fg-muted">
               {incident.status}
             </span>
@@ -55,7 +61,7 @@ export function IncidentHeader({
         {trace.method ?? "—"} {trace.route ?? "—"}
       </p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <StatusBadge kind="status" value={trace.status_code ?? trace.status} />
+        <StatusBadge kind="status" value={status} />
         <StatusBadge kind="completeness" value={trace.completeness} />
         <span className="inline-flex items-center gap-1.5 font-mono text-xs tabular-nums text-fg-muted">
           <Timer aria-hidden="true" className="size-3.5" />

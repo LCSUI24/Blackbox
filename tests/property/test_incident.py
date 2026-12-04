@@ -57,6 +57,11 @@ def _scenario(draw: st.DrawFn) -> Scenario:
                     "safe_payload": payload,
                 }
             )
+    return events, _batches(draw, total)
+
+
+def _batches(draw: st.DrawFn, total: int) -> list[list[int]]:
+    """A shuffled split of `total` events plus re-sending extra batches."""
     order = draw(st.permutations(range(total)))
     cuts = sorted(draw(st.sets(st.integers(1, total - 1)))) if total > 1 else []
     bounds = [0, *cuts, total]
@@ -64,7 +69,84 @@ def _scenario(draw: st.DrawFn) -> Scenario:
     for _ in range(draw(st.integers(0, 2))):  # re-posts and intra-batch repeats
         extra = draw(st.lists(st.integers(0, total - 1), min_size=1, max_size=4))
         batches.insert(draw(st.integers(0, len(batches))), extra)
-    return events, batches
+    return batches
+
+
+MAX_INT = 2**53 - 1
+VIOLATION = {"result": "VIOLATED", "missing": []}
+# One-field corruptions of a Confirmed_Violation; each leaves a `result` key.
+MALFORMED: list[tuple[str, Any]] = [
+    ("result", "PASS"),
+    ("result", "INSUFFICIENT_EVIDENCE"),
+    ("result", None),
+    ("expected", "350000"),
+    ("expected", True),
+    ("expected", MAX_INT + 1),
+    ("actual", -MAX_INT - 1),
+    ("actual", None),
+    ("missing", ["input.amount"]),
+    ("missing", None),
+    ("invariant_id", ""),
+    ("invariant_id", 7),
+    ("invariant_id", MISSING),
+]
+FILLERS = [
+    ("request_start", "POST"),
+    ("state_snapshot", "checkout"),
+    ("request_end", "POST /checkout"),
+]
+RESULT_KINDS = ["confirmed", "legacy", "pass", "insufficient", "malformed", "filler"]
+
+
+@st.composite
+def _result_scenario(draw: st.DrawFn) -> Scenario:
+    """Traces of Result_Events, Legacy_Violations, malformed structured
+    violations and non-trigger fillers (request_end 200), batched as above."""
+    n_traces = draw(st.integers(1, 3))
+    sizes = [draw(st.integers(1, 5)) for _ in range(n_traces)]
+    total = sum(sizes)
+    ids = draw(st.permutations([UUID(int=i + 1) for i in range(total)]))
+    ints = st.integers(-MAX_INT, MAX_INT)
+    inv_ids = st.sampled_from(["checkout_debits_once", "stock_non_negative"])
+    events: list[dict[str, Any]] = []
+    for t, size in enumerate(sizes):
+        for _ in range(size):
+            kind = draw(st.sampled_from(RESULT_KINDS))
+            type_, op = "domain_event", "invariant_violation"
+            payload: dict[str, Any] = {
+                **VIOLATION,
+                "invariant_id": draw(inv_ids),
+                "expected": draw(ints),
+                "actual": draw(ints),
+            }
+            if kind == "legacy":
+                payload = {"invariant_id": draw(inv_ids), "expected": draw(ints)}
+            elif kind in ("pass", "insufficient"):
+                op = "invariant_check"
+                payload["result"] = (
+                    "PASS" if kind == "pass" else "INSUFFICIENT_EVIDENCE"
+                )
+            elif kind == "malformed":
+                key, value = draw(st.sampled_from(MALFORMED))
+                if value is MISSING:
+                    del payload[key]
+                else:
+                    payload[key] = value
+            elif kind == "filler":
+                type_, op = draw(st.sampled_from(FILLERS))
+                payload = {"status_code": 200} if type_ == "request_end" else {}
+            events.append(
+                {
+                    "event_id": str(ids[len(events)]),
+                    "trace_id": str(UUID(int=0x100 + t)),
+                    "sequence": draw(st.integers(1, 8)),
+                    "recorded_at": NOW.isoformat(),
+                    "type": type_,
+                    "operation": op,
+                    "safe_payload": payload,
+                }
+            )
+    return events, _batches(draw, total)
 
 
 def _model_trigger(ev: dict[str, Any]) -> str | None:
@@ -74,9 +156,28 @@ def _model_trigger(ev: dict[str, Any]) -> str | None:
         return "exception"
     if ev["type"] == "request_end" and type(status) is int and 500 <= status <= 599:
         return "http_5xx"
+    p = ev["safe_payload"]
     if ev["type"] == "domain_event" and ev["operation"] == "invariant_violation":
-        return "invariant_violation"
+        if "result" not in p or _model_confirmed(p):  # Legacy or Confirmed
+            return "invariant_violation"
     return None
+
+
+def _model_confirmed(p: dict[str, Any]) -> bool:
+    """Confirmed_Violation from the glossary, written independently of the API."""
+
+    def safe(v: Any) -> bool:
+        return type(v) is int and -(2**53 - 1) <= v <= 2**53 - 1
+
+    inv = p.get("invariant_id")
+    return (
+        p.get("result") == "VIOLATED"
+        and isinstance(inv, str)
+        and 0 < len(inv) <= 128
+        and safe(p.get("expected"))
+        and safe(p.get("actual"))
+        and p.get("missing") == []
+    )
 
 
 def _model(
@@ -148,3 +249,32 @@ def test_prop_incident_trigger(pg_engine: AsyncEngine, scenario: Scenario) -> No
     triggered = {UUID(e["trace_id"]) for e in events if _model_trigger(e)}
     assert set(actual) == triggered
     assert actual == expected
+
+
+# Feature: business-invariant-engine, Property 4: One incident per violated trace
+# **Validates: Requirements 3.1, 3.2, 3.3, 3.5, 3.6**
+@settings(deadline=None)
+@given(scenario=_result_scenario())
+def test_prop_violation_single_incident(
+    pg_engine: AsyncEngine, scenario: Scenario
+) -> None:
+    events, batches = scenario
+    actual = asyncio.run(_run(pg_engine, events, batches))
+
+    async def stored() -> list[str]:
+        async with pg_engine.connect() as conn:
+            rows = await conn.execute(text("SELECT event_id FROM events"))
+            return [str(r[0]) for r in rows]
+
+    ids = asyncio.run(stored())
+    assert sorted(ids) == sorted({events[i]["event_id"] for b in batches for i in b})
+    # One incident iff a Confirmed_Violation or Legacy_Violation is present.
+    violated = {
+        UUID(e["trace_id"])
+        for e in events
+        if e["type"] == "domain_event"
+        and e["operation"] == "invariant_violation"
+        and ("result" not in e["safe_payload"] or _model_confirmed(e["safe_payload"]))
+    }
+    assert set(actual) == violated
+    assert actual == _model(events, batches)

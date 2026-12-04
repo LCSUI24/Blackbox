@@ -41,6 +41,19 @@ export function consequence(result: TriggerResult): { charged: number } | null {
     : null;
 }
 
+/** Order created but more than the price taken, computed only from the response (Req 7.7). */
+export function overcharge(result: TriggerResult, price: number): { charged: number; extra: number } | null {
+  const charged = result.balance_before - result.balance_after;
+  return result.http_status < 500 && result.order_count > 0 && charged > price
+    ? { charged, extra: charged - price }
+    : null;
+}
+
+/** Text of the overcharge line, e.g. "HTTP 200 · order created · charged Rp 300,000 — Rp 150,000 more than the price". */
+export function overchargeText(result: TriggerResult, o: { charged: number; extra: number }): string {
+  return `HTTP ${result.http_status} · order created · charged ${formatRupiah(o.charged)} — ${formatRupiah(o.extra)} more than the price`;
+}
+
 const SCENARIO_TAG = "rounded border border-control px-1.5 py-0.5 font-sans text-xs font-normal text-fg-muted";
 
 type Run = { request: DemoTrigger; result: TriggerResult };
@@ -106,6 +119,7 @@ function ResultCard({ run }: { run: Run }) {
     ? `Corrected code path: balance after ${request.scenario === "failure" ? "failure" : "checkout"}`
     : "Balance after";
   const c = consequence(result);
+  const over = overcharge(result, SCENARIO.price);
   const state = outcome(result);
   const tone =
     state === "failure"
@@ -132,6 +146,11 @@ function ResultCard({ run }: { run: Run }) {
             Charged <span className="font-mono tabular-nums">{formatRupiah(c.charged)}</span>, no order
             created, HTTP {result.http_status}
           </span>
+        </p>
+      ) : over ? (
+        <p className="flex items-start gap-2 rounded-md border border-incident bg-incident-tint px-3 py-2 text-fg">
+          <Wallet aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-incident" />
+          <span>{overchargeText(result, over)}</span>
         </p>
       ) : state === "success" ? (
         <p className="flex items-start gap-2 rounded-md border border-ok bg-ok-tint px-3 py-2 text-fg">
@@ -189,6 +208,7 @@ export function DemoPanel() {
     const outcome = await pollTrace(getTrace, {
       traceId: run.result.trace_id,
       scenario: run.request.scenario,
+      variant: run.request.variant,
       sleep,
       now: () => performance.now(),
     });
@@ -337,6 +357,11 @@ export function DemoPanel() {
             options={[
               { value: "failure", label: "Failure", hint: "The order insert fails" },
               { value: "success", label: "Success", hint: "The order insert succeeds" },
+              {
+                value: "double_charge",
+                label: "Double charge",
+                hint: "A lost commit acknowledgement makes checkout retry; buggy returns HTTP 200 and debits twice",
+              },
             ]}
           />
           <RadioGroup

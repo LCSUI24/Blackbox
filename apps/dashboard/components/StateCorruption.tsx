@@ -19,8 +19,16 @@ function Figure({ label, value, tone, wide }: { label: string; value: string; to
  * numbers taken from this one recorded snapshot. Not a region, so the State pane stays the only
  * region named "State…". Persistent, not a toast: it is the finding, not a notification.
  */
-export function StateCorruption({ snapshot }: { snapshot: Snapshot<EventView> | null }) {
-  const c = snapshot && detectCorruption(snapshot.pre, snapshot.post);
+export function StateCorruption({
+  snapshot,
+  supported,
+}: {
+  snapshot: Snapshot<EventView> | null;
+  /** `failedCheckoutEvidence` for the trace (7.8). */
+  supported: boolean;
+}) {
+  if (!supported || snapshot?.event.operation !== "checkout") return null;
+  const c = detectCorruption(snapshot.pre, snapshot.post);
   if (!c) return null;
   const hasCount = Object.hasOwn(snapshot.pre, "order_count");
   // Share of the pre balance still present after the step, for the bar (0–100).

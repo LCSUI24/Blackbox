@@ -190,6 +190,121 @@ def test_prop_template_integers_only_via_derive_fixture(
     }
 
 
+DEBIT_MUTATIONS = (
+    "none",
+    "drop_snapshot",
+    "drop_result",
+    "drop_end",
+    "drop_field",
+    "non_int_field",
+    "conflict",
+    "reparent",
+    "perturb_expected",
+    "perturb_actual",
+)
+DEBIT_FIELDS = (
+    ("pre", "balance"),
+    ("pre", "order_count"),
+    ("post", "balance"),
+    ("post", "order_count"),
+    ("input", "amount"),
+)
+
+
+def _debit_events(
+    pre_b: int, pre_o: int, post_b: int, amount: int
+) -> list[SimpleNamespace]:
+    """A buggy double-charge trace in the demo's event shapes."""
+    snap_id, res_id = UUID(int=10), UUID(int=11)
+    payload = {
+        "pre": {"balance": pre_b, "order_count": pre_o},
+        "post": {"balance": post_b, "order_count": pre_o + 1},
+        "input": {"amount": amount},
+    }
+    result = {
+        "invariant_id": c.DEBIT_INVARIANT,
+        "result": "VIOLATED",
+        "expected": pre_b - amount,
+        "actual": post_b,
+        "missing": [],
+    }
+    end = {"method": "POST", "route": "/checkout", "status_code": 200}
+    rows = [
+        (snap_id, 2, "state_snapshot", "checkout", payload, None),
+        (res_id, 3, "domain_event", "invariant_violation", result, snap_id),
+        (UUID(int=99), 4, "request_end", "http", end, None),
+    ]
+    return [
+        SimpleNamespace(
+            event_id=i,
+            sequence=s,
+            type=t,
+            operation=o,
+            safe_payload=p,
+            parent_event_id=parent,
+        )
+        for i, s, t, o, p, parent in rows
+    ]
+
+
+# Feature: business-invariant-engine, Property 5: CP-5 Amount comes from inputs
+@given(
+    st.integers(*c.LIMITS["initial_balance"]),
+    st.integers(*c.LIMITS["initial_orders"]),
+    st.integers(-(2**40), 2**40),
+    st.integers(-(2**40), 2**40),
+    st.data(),
+)
+def test_prop_amount_from_input(
+    pre_b: int, pre_o: int, post_b: int, other_post_b: int, data: st.DataObject
+) -> None:
+    """prop_amount_from_input. **Validates: Requirements 5.1, 5.2, 5.3**"""
+    amount = data.draw(st.integers(c.LIMITS["amount"][0], pre_b))
+    mutation = data.draw(st.sampled_from(DEBIT_MUTATIONS))
+    event(mutation)
+    evs = _debit_events(pre_b, pre_o, post_b, amount)
+    snap, res, end = evs
+    if mutation == "none":
+        fx = derive_fixture(evs, "complete", c.DEBIT_INVARIANT)
+        assert fx == {
+            "initial_balance": pre_b,
+            "amount": amount,
+            "initial_orders": pre_o,
+        }
+        # Another recorded post.balance never changes the amount.
+        other = _debit_events(pre_b, pre_o, other_post_b, amount)
+        assert derive_fixture(other, "complete", c.DEBIT_INVARIANT) == fx
+        return
+    if mutation.startswith("drop_") and mutation != "drop_field":
+        evs.remove({"snapshot": snap, "result": res, "end": end}[mutation[5:]])
+    elif mutation in ("drop_field", "non_int_field"):
+        side, field = data.draw(st.sampled_from(DEBIT_FIELDS))
+        if mutation == "drop_field":
+            del snap.safe_payload[side][field]
+        else:
+            v = snap.safe_payload[side][field]
+            snap.safe_payload[side][field] = data.draw(
+                st.sampled_from([str(v), float(v), True, None, [v]])
+            )
+    elif mutation == "conflict":
+        second = SimpleNamespace(**vars(res))
+        second.event_id = UUID(int=12)
+        second.safe_payload = {
+            **res.safe_payload,
+            "actual": data.draw(st.integers(-(2**40), 2**40)),
+        }
+        evs.append(second)
+    elif mutation == "reparent":
+        res.parent_event_id = data.draw(
+            st.sampled_from([None, UUID(int=77), end.event_id])
+        )
+    else:
+        key = mutation.removeprefix("perturb_")
+        delta = data.draw(st.integers(-(2**20), 2**20).filter(bool))
+        res.safe_payload[key] += delta
+    assert derive_fixture(evs, "complete", c.DEBIT_INVARIANT) is None
+
+
 HEX_A, HEX_B = "a" * 64, "b" * 64
 hexes = st.sampled_from([HEX_A, HEX_B, "A" * 64, "a" * 63, ""]) | json_values
 # (summary line, known counts) so the oracle need not parse output itself.
@@ -221,7 +336,8 @@ run_fields = {
     "exit_code": st.sampled_from([0, 1, 2, True, 1.0]) | json_values,
     "test_hash": hexes,
     "fixture_hash": hexes,
-    "failing_line": st.sampled_from([c.BALANCE_LINE, "assert x"]) | json_values,
+    "failing_line": st.sampled_from([c.BALANCE_LINE, c.DEBIT_LINE, "assert x"])
+    | json_values,
 }
 
 
@@ -241,7 +357,7 @@ def run_results(draw: st.DrawFn) -> tuple[Any, dict[str, int] | None, str]:
         "exit_code": int(bool(counts and "failed" in counts)),
         "test_hash": HEX_A,
         "fixture_hash": HEX_B,
-        "failing_line": c.BALANCE_LINE,
+        "failing_line": draw(st.sampled_from(sorted(c.EXPECTED_LINES.values()))),
         "output": out,
     }
     for k in draw(st.sets(st.sampled_from(sorted(run_fields)), max_size=3)):
@@ -267,12 +383,15 @@ def _fingerprinted(r: dict[str, Any]) -> bool:
 
 
 # Feature: incident-to-verification, Property 4: CP-4 Classification Totality
-@given(run_results())
-def test_prop_outcome_total(drawn: tuple[Any, dict[str, int] | None, str]) -> None:
-    """prop_outcome_total. **Validates: Requirements 4.2, 4.6**"""
+# Feature: business-invariant-engine, Property 6: CP-6 VERIFIED gate with fingerprints
+@given(run_results(), st.sampled_from(sorted(c.TEMPLATES)))
+def test_prop_outcome_total(
+    drawn: tuple[Any, dict[str, int] | None, str], invariant: str
+) -> None:
+    """prop_outcome_total. **Validates: Requirements 4.2, 4.6, 6.2**"""
     r, counts, variant = drawn
     # Artifact hashes fixed; the generator mutates the reported ones.
-    outcome = c.classify(r, variant, HEX_A, HEX_B)
+    outcome = c.classify(r, variant, HEX_A, HEX_B, invariant)
     event(outcome)
     assert outcome in ("FAIL_EXPECTED", "PASS", "INCONCLUSIVE")
     if outcome == "INCONCLUSIVE":
@@ -281,7 +400,7 @@ def test_prop_outcome_total(drawn: tuple[Any, dict[str, int] | None, str]) -> No
     assert isinstance(r, dict) and r.get("variant") == variant and _fingerprinted(r)
     if outcome == "FAIL_EXPECTED":
         assert r["exit_code"] == 1 and type(r["exit_code"]) is int
-        assert r.get("failing_line") == c.BALANCE_LINE
+        assert r.get("failing_line") == c.EXPECTED_LINES[invariant]
         assert counts in (None, {"failed": 1})
     else:
         assert r["exit_code"] == 0 and type(r["exit_code"]) is int
@@ -294,7 +413,9 @@ reported_fields = {
     "variant": st.sampled_from(["buggy", "fixed", "other"]) | json_values,
     "test_hash": hexes,
     "fixture_hash": hexes,
+    "code_sha256": fingerprints,
 }
+CODE = {"buggy": HEX_A, "fixed": HEX_B}
 
 
 @st.composite
@@ -302,9 +423,16 @@ def reported(draw: st.DrawFn, variant: str) -> Any:
     """A matching report for `variant`, then swapped, random or missing fields."""
     if draw(st.integers(0, 9)) == 0:
         return draw(json_values)  # non-dict results
-    r: dict[str, Any] = {"variant": variant, "test_hash": HEX_A, "fixture_hash": HEX_B}
+    r: dict[str, Any] = {
+        "variant": variant,
+        "test_hash": HEX_A,
+        "fixture_hash": HEX_B,
+        "code_sha256": dict(CODE),  # shared by both runs unless mutated below
+    }
     if draw(st.integers(0, 3)) == 0:
         r["test_hash"], r["fixture_hash"] = HEX_B, HEX_A  # swapped
+    if draw(st.integers(0, 3)) == 0:  # well-formed but different fingerprint
+        r["code_sha256"] = {**CODE, draw(st.sampled_from(c.VARIANTS)): "c" * 64}
     for k in draw(st.sets(st.sampled_from(sorted(reported_fields)), max_size=2)):
         if draw(st.booleans()):
             r[k] = draw(reported_fields[k])
@@ -314,6 +442,7 @@ def reported(draw: st.DrawFn, variant: str) -> Any:
 
 
 # Feature: incident-to-verification, Property 5: CP-5 VERIFIED Gate
+# Feature: business-invariant-engine, Property 6: CP-6 VERIFIED gate with fingerprints
 @given(
     # Bias toward the gate pair so VERIFIED is reached; all 9 pairs still drawn.
     st.just(("FAIL_EXPECTED", "PASS"))
@@ -324,7 +453,7 @@ def reported(draw: st.DrawFn, variant: str) -> Any:
 def test_prop_verified_requires_match(
     outcomes: tuple[str, str], rb: Any, rf: Any
 ) -> None:
-    """prop_verified_requires_match. **Validates: Requirements 4.3**"""
+    """prop_verified_requires_match. **Validates: Requirements 4.3, 6.3**"""
     b, f = outcomes
     v = c.verdict(b, f, rb, rf, HEX_A, HEX_B)
     event(v)
@@ -335,6 +464,7 @@ def test_prop_verified_requires_match(
             and r.get("variant") == variant
             and r.get("test_hash") == HEX_A
             and r.get("fixture_hash") == HEX_B
+            and _fingerprinted(r)
         )
 
     if "INCONCLUSIVE" in (b, f):
@@ -343,6 +473,7 @@ def test_prop_verified_requires_match(
         (b, f) == ("FAIL_EXPECTED", "PASS")
         and matches(rb, "buggy")
         and matches(rf, "fixed")
+        and rb["code_sha256"] == rf["code_sha256"]
     ):
         assert v == "VERIFIED"
     else:

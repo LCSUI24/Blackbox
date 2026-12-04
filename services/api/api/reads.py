@@ -256,7 +256,8 @@ async def get_activity(
     start, end = starts[0], last + timedelta(seconds=size)
 
     def window(col: Any) -> Any:
-        return and_(col >= start, col < end)
+        # now < end, so this only drops future-stamped rows (Req 8).
+        return and_(col >= start, col <= now)
 
     status_class = case(
         (traces.c.status.is_(None), "none"),

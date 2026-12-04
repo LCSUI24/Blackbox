@@ -43,7 +43,7 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from tests.security.conftest import rows
+from tests.security.conftest import READ_KEY_A, rows
 
 KEY = "bbk_test_0000000000000000000000000000000000000000000"
 URL = "http://localhost:8000"
@@ -326,6 +326,141 @@ def test_seeded_secret_leakage_api(
         assert SEEDED not in json.dumps(dict(resp.headers))
 
     assert any("redaction removed" in rec.getMessage() for rec in caplog.records)
+    for rec in caplog.records:
+        assert SEEDED not in caplog.handler.format(rec), rec.name
+        assert rec.exc_info is None or SEEDED not in repr(rec.exc_info[1])
+
+
+# --- business-invariant-engine 5.3: secrets in pre, post and inputs (Req 9.5) ---
+
+INV_SAFE_FIELDS = {
+    # api_key / card_number wrongly declared: redaction must still remove them
+    "checkout": {"balance": "int", "order_count": "int", "api_key": "str"},
+    "checkout.input": {"amount": "int", "card_number": "str"},
+}
+DEBIT_RULE = {
+    "id": "checkout_debits_once",
+    "operation": "checkout",
+    "when": [
+        {
+            "op": "==",
+            "left": "post.order_count",
+            "right": {"add": ["pre.order_count", 1]},
+        }
+    ],
+    "expect": {
+        "op": "==",
+        "left": "post.balance",
+        "right": {"sub": ["pre.balance", "input.amount"]},
+    },
+}
+
+
+def _planted_checkout_app() -> FastAPI:
+    app = FastAPI()
+
+    @app.post("/checkout")
+    def checkout() -> dict[str, bool]:
+        capture_state(
+            "checkout",
+            {
+                "balance": 500_000,
+                "order_count": 0,
+                "api_key": "SEEDED-SECRET-30",
+                "note": "SEEDED-SECRET-31",
+                "nested": {"password": "SEEDED-SECRET-32"},
+            },
+            {
+                "balance": 200_000,
+                "order_count": 1,
+                "api_key": "SEEDED-SECRET-33",
+                "session": "SEEDED-SECRET-34",
+            },
+            inputs={
+                "amount": 150_000,
+                "card_number": "SEEDED-SECRET-35",
+                "token": "SEEDED-SECRET-36",
+            },
+        )
+        return {"ok": True}
+
+    app.add_middleware(BlackBoxMiddleware)
+    return app
+
+
+def test_seeded_secret_in_pre_post_inputs(
+    sec_client: TestClient,
+    sec_engine: AsyncEngine,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setattr(sdk_config, "_sdk", None)  # restored after the test
+    sdk = init(
+        URL,
+        KEY,
+        safe_fields=INV_SAFE_FIELDS,
+        start_sender=False,
+        invariants=[DEBIT_RULE],
+    )
+    assert TestClient(_planted_checkout_app()).post("/checkout").status_code == 200
+    events = sdk.queue.drain()
+    assert SEEDED not in json.dumps(events)
+    snap, res = events[1], events[2]
+    assert snap["safe_payload"] == {
+        "pre": {"balance": 500_000, "order_count": 0},
+        "post": {"balance": 200_000, "order_count": 1},
+        "input": {"amount": 150_000},
+    }
+    assert (res["operation"], res["safe_payload"]["result"]) == (
+        "invariant_violation",
+        "VIOLATED",
+    )
+
+    # API side: the SDK trace, plus a raw batch planting forbidden keys that
+    # bypassed the SDK, inside pre, post and input.
+    raw = _api_event(
+        1,
+        "state_snapshot",
+        {
+            "pre": {"balance": 500_000, "password": "SEEDED-SECRET-37"},
+            "post": {"balance": 200_000, "access_token": "SEEDED-SECRET-38"},
+            "input": {"amount": 150_000, "api_key": "SEEDED-SECRET-39"},
+        },
+    )
+    responses = [
+        sec_client.post(BATCH, json={"events": events}, headers=AUTH),
+        sec_client.post(BATCH, json={"events": [raw]}, headers=AUTH),
+    ]
+    assert [r.status_code for r in responses] == [202, 202]
+    stored = _all_rows_text(sec_engine)
+    assert SEEDED not in stored
+    (raw_row,) = rows(
+        sec_engine, "SELECT safe_payload FROM events WHERE event_id = :e", e=UUID(int=1)
+    )
+    assert raw_row[0] == {
+        "pre": {"balance": 500_000},
+        "post": {"balance": 200_000},
+        "input": {"amount": 150_000},
+    }
+
+    read = {"Authorization": f"Bearer {READ_KEY_A}"}
+    (incident,) = rows(sec_engine, "SELECT id FROM incidents")
+    trace = events[0]["trace_id"]
+    for verb, path in [
+        ("GET", f"/api/v1/traces/{trace}/events"),
+        ("GET", f"/api/v1/traces/{trace}/state"),
+        ("GET", f"/api/v1/traces/{TRACE}/state"),
+        ("GET", f"/api/v1/incidents/{incident[0]}"),
+        ("POST", f"/api/v1/incidents/{incident[0]}/analysis"),
+        ("GET", f"/api/v1/incidents/{incident[0]}/investigation"),
+    ]:
+        r = sec_client.request(verb, path, headers=read)
+        assert r.status_code in (200, 201), (path, r.text)
+        responses.append(r)
+    for resp in responses:
+        assert SEEDED not in resp.text
+        assert SEEDED not in json.dumps(dict(resp.headers))
     for rec in caplog.records:
         assert SEEDED not in caplog.handler.format(rec), rec.name
         assert rec.exc_info is None or SEEDED not in repr(rec.exc_info[1])

@@ -17,10 +17,13 @@ import { ErrorState } from "@/components/ErrorState";
 import { BUTTON, BUTTON_PRIMARY, FOCUS, Panel } from "@/components/ui";
 import { Field, GRID, HASH, VerificationPanel } from "@/components/VerificationPanel";
 import { analyzeIncident, generateTest, verifyTest } from "@/lib/bff";
-import type { Analysis, ErrorBody, Investigation, Result, TestArtifact } from "@/lib/types";
-// The only invariant the API accepts in P0 (checkout_v1); text matches the API's invariant_text.
-const INVARIANT_ID = "failed_checkout_keeps_balance";
-const INVARIANT_TEXT = "A failed checkout leaves balance and order count unchanged";
+import type { Analysis, ErrorBody, Investigation, Result, SupportedInvariant, TestArtifact } from "@/lib/types";
+// Same text as the API's INVARIANT_TEXT (services/api/api/investigation.py), shown before a test exists.
+const INVARIANT_TEXT: Record<SupportedInvariant, string> = {
+  failed_checkout_keeps_balance: "A failed checkout leaves balance and order count unchanged",
+  checkout_debits_once: "A successful checkout debits the balance once, by the order amount",
+};
+const UNSUPPORTED = "Replay not supported for this invariant";
 const EYEBROW = "font-mono text-xs font-medium uppercase tracking-[0.14em] text-fg-subtle";
 export type Action = "analyze" | "generate" | "verify";
 export type ActionError = { action: Action; code: string; message: string };
@@ -41,9 +44,15 @@ export function stepState(
   const cur = done.indexOf(false);
   return done.map((d, i) => (d ? "done" : i === cur ? "current" : "pending"));
 }
-/** Sends the generate request only when the invariant is approved (Req 6.4). */
-export function requestTest(incidentId: string, approved: boolean): Promise<Result<TestArtifact>> | null {
-  return approved ? generateTest(incidentId, { invariant_id: INVARIANT_ID, approved: true }) : null;
+/** Sends the generate request only for an approved, supported invariant (Req 6.4; 7.5). */
+export function requestTest(
+  incidentId: string,
+  approved: boolean,
+  invariantId: SupportedInvariant | null,
+): Promise<Result<TestArtifact>> | null {
+  return approved && invariantId !== null
+    ? generateTest(incidentId, { invariant_id: invariantId, approved: true })
+    : null;
 }
 /** Same filename as the API export (`GET /tests/{id}/export`). */
 function download(test: TestArtifact) {
@@ -229,7 +238,8 @@ export type InvestigationViewProps = {
 };
 /** Presentational Investigation_Panel (Req 6.1 to 6.4). All text is React text or `<pre>`. */
 export function InvestigationView(p: InvestigationViewProps) {
-  const { analysis, test, verification, replay_enabled } = p.inv;
+  const { analysis, test, verification, replay_enabled, supported_invariant } = p.inv;
+  const unsupported = supported_invariant === null;
   const states = stepState(p.inv, p.approved);
   // The button of the current step is the one primary action (Approve's next action is Generate).
   const primary = (...steps: number[]) =>
@@ -266,13 +276,17 @@ export function InvestigationView(p: InvestigationViewProps) {
             <Scale aria-hidden="true" className="size-3.5 shrink-0" />
             Invariant
           </span>
-          <p className="text-fg">{test?.invariant_text ?? INVARIANT_TEXT}</p>
+          <p className="text-fg">
+            {test?.invariant_text ?? (unsupported ? "None" : INVARIANT_TEXT[supported_invariant])}
+          </p>
         </div>
-        <label className="flex min-h-11 cursor-pointer items-center gap-2 self-start md:min-h-8">
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 self-start has-disabled:cursor-not-allowed has-disabled:opacity-60 md:min-h-8">
           <input
             type="checkbox"
             checked={p.approved}
             onChange={(e) => p.onApprove(e.target.checked)}
+            disabled={unsupported}
+            aria-describedby={unsupported ? "generate-reason" : undefined}
             className={`size-4 accent-brand ${FOCUS}`}
           />
           I approve this invariant
@@ -280,13 +294,19 @@ export function InvestigationView(p: InvestigationViewProps) {
         <button
           type="button"
           onClick={p.onGenerate}
-          disabled={!p.approved || p.busy !== null}
+          disabled={unsupported || !p.approved || p.busy !== null}
           aria-busy={p.busy === "generate"}
+          aria-describedby={unsupported ? "generate-reason" : undefined}
           className={primary(1, 2)}
         >
           {p.busy === "generate" ? spin : <FlaskConical aria-hidden="true" className="size-4" />}
           {p.busy === "generate" ? "Generating…" : "Generate test"}
         </button>
+        {unsupported ? (
+          <p id="generate-reason" className="text-fg-muted">
+            {UNSUPPORTED}
+          </p>
+        ) : null}
         {errorFor("generate")}
         {test ? (
           <div className="flex flex-col gap-3">
@@ -349,7 +369,7 @@ export function InvestigationPanel({
     else setError(toError(action, r.error));
   }
   const onGenerate = () => {
-    const req = requestTest(incidentId, approved);
+    const req = requestTest(incidentId, approved, inv.supported_invariant);
     // A new artifact never shows an older artifact's verdict (Req 6.1).
     if (req) void run("generate", req, (test) => setInv((s) => ({ ...s, test, verification: null })));
   };

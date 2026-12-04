@@ -28,6 +28,15 @@ OUTCOMES = {
     ("failure", "fixed"): (500, 500_000, 0),
     ("success", "buggy"): (200, 350_000, 1),
     ("success", "fixed"): (200, 350_000, 1),
+    ("double_charge", "buggy"): (200, 200_000, 1),
+    ("double_charge", "fixed"): (200, 350_000, 1),
+}
+# (scenario, variant) -> stored Result_Event (operation, result); failure has none
+RESULTS = {
+    ("success", "buggy"): [("invariant_check", "PASS")],
+    ("success", "fixed"): [("invariant_check", "PASS")],
+    ("double_charge", "buggy"): [("invariant_violation", "VIOLATED")],
+    ("double_charge", "fixed"): [("invariant_check", "PASS")],
 }
 PLATFORM_TABLES = ("projects", "traces", "events", "incidents")
 
@@ -80,6 +89,12 @@ def test_demo_outcomes(
         assert str(trace.id) == body["trace_id"]
         ends = rows(db_engine, "SELECT 1 FROM events WHERE type = 'request_end'")
         assert len(ends) == 1
+        results = rows(
+            db_engine,
+            "SELECT operation, safe_payload->>'result' FROM events "
+            "WHERE type = 'domain_event'",
+        )
+        assert [tuple(r) for r in results] == RESULTS.get((scenario, variant), [])
 
         api = httpx.Client(
             base_url=f"{collector_url}/api/v1",
@@ -94,10 +109,15 @@ def test_demo_outcomes(
                 {"balance": 500_000, "order_count": 0},
                 {"balance": balance_after, "order_count": order_count},
             )
-            if scenario == "failure":
+            trigger = {
+                ("failure", "buggy"): "http_5xx",
+                ("failure", "fixed"): "http_5xx",
+                ("double_charge", "buggy"): "invariant_violation",
+            }.get((scenario, variant))
+            if trigger is not None:
                 incident = api.get(f"/incidents/{summary['incident_id']}").json()
                 assert (incident["trigger"], incident["trace_id"]) == (
-                    "http_5xx",
+                    trigger,
                     body["trace_id"],
                 )
             else:

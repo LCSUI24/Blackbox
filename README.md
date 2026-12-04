@@ -100,6 +100,8 @@ with `E2E_BASE_URL`).
    - put the `bbr_` key in `BLACKBOX_BOOTSTRAP_READ_KEY` and `DASHBOARD_API_READ_KEY`
    - choose a random `BLACKBOX_DB_PASSWORD` and use the same password in
      `BLACKBOX_DATABASE_URL` (`postgresql+asyncpg://blackbox:<password>@db:5432/blackbox`)
+   - set `BLACKBOX_REPLAY_ENABLED=true` to run "Reproduce & verify" locally (Compose
+     defaults it to `false`)
 2. Start everything with one command:
 
    ```powershell
@@ -177,8 +179,9 @@ On an incident page from a `buggy` failed checkout:
    the test from its own template, checks the hashes and runs it on
    `buggy`, then on `fixed`. Takes up to 90 s.
 5. **VERIFIED** only if buggy is `FAIL_EXPECTED` (fails exactly at the
-   balance assertion), fixed is `PASS`, and both runs report the artifact's
-   hashes. Any timeout, crash, other failure or hash mismatch gives
+   invariant's expected assertion line), fixed is `PASS`, both runs report
+   the artifact's hashes and the requested variant, and both runs report
+   identical code fingerprints (`code_sha256`). Any timeout, crash, other failure or hash mismatch gives
    `INCONCLUSIVE`; other outcome pairs give `NOT_VERIFIED`. The verdict
    applies only to this test, fixture and bundled code versions.
 
@@ -210,7 +213,7 @@ Limits of the workflow:
 | `BLACKBOX_BOOTSTRAP_READ_KEY` | api | `bbr_` read key of that project (stored only as SHA-256); must differ from the ingestion key |
 | `BLACKBOX_BOOTSTRAP_PROJECT_IS_DEMO` | api | `true` marks the project as the public demo project (Compose sets it) |
 | `BLACKBOX_RETENTION_ENABLED`, `BLACKBOX_RETENTION_INTERVAL_S` | api | Hourly purge of traces idle for more than 7 days |
-| `BLACKBOX_REPLAY_ENABLED` | api | `true` allows verify runs in `replay-sandbox`. Default `false` in code and `.env.example`; local Compose sets `true`. Enable it on a hosted deployment only after the sandbox isolation checks in `tests/e2e/test_compose_isolation.py` pass there |
+| `BLACKBOX_REPLAY_ENABLED` | api | `true` allows verify runs in `replay-sandbox`. Default `false` in code, `.env.example` and `docker-compose.yml`; set `true` in your local `.env` to run verify. Enable it on a hosted deployment only after the sandbox isolation checks in `tests/e2e/test_compose_isolation.py` pass there |
 | `BLACKBOX_LLM_BASE_URL`, `BLACKBOX_LLM_API_KEY`, `BLACKBOX_LLM_MODEL` | api | Optional OpenAI-compatible chat-completions endpoint for analysis. If any is empty, analysis uses the rule-based fallback |
 | `SDK_COLLECTOR_URL`, `SDK_PROJECT_KEY` | checkout-demo | Where and how the SDK sends events |
 | `CHECKOUT_VARIANT` | checkout-demo | Default variant, `buggy` or `fixed` |
@@ -228,6 +231,141 @@ tmpfs, 256 MiB memory, 0.5 CPU, 64 pids, all capabilities dropped and no
 Docker socket. It mounts `replay-inbox` read-only and `replay-outbox`
 read-write; the API mounts them the other way round.
 
+## Business invariants
+
+Rules are data passed to `blackbox.init(invariants=[...])`. On each
+`capture_state` call the SDK evaluates the rules registered for that
+operation against the redacted snapshot and records one result event per
+rule whose `when` holds.
+
+| Reusable (any FastAPI app, any operation) | Adapter-bound (`checkout_v1` only) |
+|---|---|
+| Rule grammar and `init` validation (`blackbox/invariants.py`) | Fixture derivation (`derive_fixture` per supported invariant) |
+| Evaluation in `capture_state`, `inputs=` capture | Templates `TEMPLATE`, `DEBIT_TEMPLATE` and their expected lines (`checkout_v1.TEMPLATES`, `EXPECTED_LINES`) |
+| Result events (`invariant_violation` / `invariant_check`) | Sandbox replay and the bundled `buggy`/`fixed` code |
+| Incident creation (existing trigger path) | `classify` / `verdict` for the two supported invariants |
+| Dashboard invariant evidence callout and labels | Rule-fallback wording beyond the generic violation sentence |
+
+### Rule grammar
+
+A rule is `{"id", "operation", "when"?, "expect"}`:
+
+- `id` matches `[a-z0-9_]{1,128}` and is unique; `operation` must be a key of
+  `safe_fields`.
+- `when` is an optional list of comparisons that must all hold; `expect` is
+  one comparison. A comparison is exactly `{"op", "left", "right"}` with `op`
+  one of `==`, `!=`, `<`, `<=`, `>`, `>=`.
+- An expression is an integer literal, a field reference `pre.<f>`,
+  `post.<f>` or `input.<f>`, or `{"add": [a, b]}` / `{"sub": [a, b]}`.
+  Integers only: a referenced field must be declared `"int"` in
+  `safe_fields[operation]` (`pre`/`post`) or `safe_fields["<operation>.input"]`
+  (`input`). Booleans and floats are rejected.
+- Bounds: at most 32 rules (`MAX_RULES`), 8 `when` comparisons per rule
+  (`MAX_WHEN`), expression depth 4, and every literal, field value and
+  intermediate result within |n| ≤ 2^53 − 1.
+- An invalid rule makes `init` raise `ConfigurationError` naming the rule id
+  (or list index) and the field path, never a value. Rules are interpreted;
+  nothing in them is executed.
+
+Results:
+
+- `PASS` or `VIOLATED` when every reference resolves to an in-range integer.
+- `INSUFFICIENT_EVIDENCE` when a reference is missing or not an integer, or
+  when `add`/`sub` overflows the bound. A missing value or an overflow is
+  never `VIOLATED`.
+- No result when a `when` comparison is known to be false.
+
+`VIOLATED` is sent as `domain_event` `invariant_violation`; `PASS` and
+`INSUFFICIENT_EVIDENCE` as `invariant_check`, which opens no incident. Each
+result carries `invariant_id`, `result`, `expected`, `actual` and `missing`,
+and its parent is the snapshot.
+
+Example for a non-checkout app:
+
+```python
+blackbox.init(
+    ...,
+    safe_fields={"reserve_stock": {"stock": "int"}},
+    invariants=[
+        {
+            "id": "stock_never_negative",
+            "operation": "reserve_stock",
+            "expect": {"op": ">=", "left": "post.stock", "right": 0},
+        }
+    ],
+)
+blackbox.capture_state("reserve_stock", pre={"stock": 3}, post={"stock": -1})
+# -> invariant_violation {"result": "VIOLATED", "expected": 0, "actual": -1, ...}
+```
+
+### Checkout demo rule
+
+The demo declares the input schema and one rule (`examples/checkout-demo/app.py`):
+
+```python
+SAFE_FIELDS = {
+    "checkout": {"balance": "int", "order_count": "int"},
+    "checkout.input": {"amount": "int"},
+}
+DEBIT_RULE = {  # checkout_debits_once
+    "id": "checkout_debits_once",
+    "operation": "checkout",
+    "when": [
+        {
+            "op": "==",
+            "left": "post.order_count",
+            "right": {"add": ["pre.order_count", 1]},
+        }
+    ],
+    "expect": {
+        "op": "==",
+        "left": "post.balance",
+        "right": {"sub": ["pre.balance", "input.amount"]},
+    },
+}
+```
+
+It calls `capture_state("checkout", pre, post, inputs={"amount": ...})`.
+Undeclared input fields are never captured.
+
+The `double_charge` scenario of `/demo/trigger` loses the first commit
+acknowledgement for one request. The buggy variant retries the debit without
+idempotency; the fixed variant reuses one `order_id` and stops if that order
+exists. Starting from 500,000 with a 150,000 checkout:
+
+| Variant | HTTP | Orders | Balance | Result |
+|---|---|---|---|---|
+| buggy | 200 | 1 | 200,000 | `VIOLATED`, incident with trigger `invariant_violation` |
+| fixed | 200 | 1 | 350,000 | `PASS`, no incident |
+
+`failed_checkout_keeps_balance` stays template-only and is not a live rule,
+so the `failure` scenario still opens an `http_5xx` incident.
+
+### Replay support
+
+Only the two checkout invariants can be replayed: `failed_checkout_keeps_balance`
+and `checkout_debits_once`. Incidents from any other invariant can still be
+investigated (timeline, state, analysis), but the investigation panel shows
+"Replay not supported for this invariant" and disables approval and test
+generation.
+
+### Structured vs legacy violations
+
+The API tells them apart by the `result` key:
+
+- SDK rule results always carry `result`. Only a confirmed violation
+  (`result` `VIOLATED`, valid `invariant_id`, integer `expected`/`actual` in
+  range, empty `missing`) opens an incident. A malformed structured result is
+  stored and opens none.
+- `report_invariant_violation(invariant_id, details)` never adds `result`;
+  its event opens an incident exactly as before.
+
+### Activity window
+
+`GET /api/v1/overview/activity` now counts only records stamped between the
+range start and the clock's current time, so records stamped in the future
+are excluded.
+
 ## Current scope
 
 Implemented specs: `capture-and-ingestion` (SDK middleware and hooks,
@@ -235,9 +373,10 @@ safe-field schemas and redaction, authenticated batch ingestion with
 deduplication and limits, trace completeness, incident detection, retention),
 `incident-explorer` (read API with a separate read key, dashboard, demo
 trigger) and `incident-to-verification` (analysis, test generation, replay
-sandbox, verdict). Incident list filters, search, a trace list and further
-polish are deferred. Only the `checkout_v1` adapter and its one invariant
-exist.
+sandbox, verdict) and `business-invariant-engine` (declarative rules,
+`double_charge` scenario, second checkout template). Incident list filters,
+search, a trace list and further polish are deferred. Only the `checkout_v1`
+adapter exists, with two replayable invariants.
 
 ## Known limitations
 
@@ -252,4 +391,6 @@ exist.
 - Without `BLACKBOX_LLM_*`, analysis is always the rule-based fallback; the
   real-provider path is tested only against a mocked transport.
 - The demo SQLite DB lives inside the demo container and resets when it is recreated.
+- The API trusts the rule results the SDK reports; it does not re-evaluate
+  rules on the server.
 - Demo video and Devpost links: not yet available.

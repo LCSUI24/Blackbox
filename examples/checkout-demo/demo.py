@@ -27,7 +27,7 @@ _MESSAGES = {  # one fixed message per code; never request values (R23.1)
 
 class TriggerBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    scenario: Literal["success", "failure"]
+    scenario: Literal["success", "failure", "double_charge"]
     variant: Literal["buggy", "fixed"]
 
 
@@ -87,12 +87,14 @@ def create_demo_app(checkout_app: ASGIApp) -> FastAPI:
                 failure.request_override.set(body.scenario == "failure"),  # R16.5
                 variant_override.set(body.variant),
                 capture_slot.set(slot),
+                failure.ack_override.set(body.scenario == "double_charge"),
             )
             try:
                 r = await client.post(
                     "/checkout", json={"user_id": user_id, "amount": CHECKOUT_AMOUNT}
                 )
             finally:  # R17.3: reset even when the call raises
+                failure.ack_override.reset(tokens[3])
                 capture_slot.reset(tokens[2])
                 variant_override.reset(tokens[1])
                 failure.request_override.reset(tokens[0])

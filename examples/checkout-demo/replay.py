@@ -40,7 +40,7 @@ def run_job(raw: bytes) -> dict[str, Any]:
     if job is None:
         return _result("invalid_job")
     fixture, variant = job["fixture"], job["variant"]
-    code = c.render(fixture)
+    code = c.render(fixture, job["invariant"])
     hashes = {
         "test_hash": c.sha256(code.encode()),
         "fixture_hash": c.sha256(c.fixture_json(fixture)),

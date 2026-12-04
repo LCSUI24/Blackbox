@@ -213,7 +213,10 @@ test_artifacts = _owned(
     Column("fixture_hash", Text, nullable=False),
     _fk_incident(),
     CheckConstraint("adapter = 'checkout_v1'"),
-    CheckConstraint("invariant_id = 'failed_checkout_keeps_balance'"),
+    CheckConstraint(
+        "invariant_id IN ('failed_checkout_keeps_balance','checkout_debits_once')",
+        name="test_artifacts_invariant_id_check",
+    ),
     CheckConstraint("test_hash ~ '^[0-9a-f]{64}$'"),
     CheckConstraint("fixture_hash ~ '^[0-9a-f]{64}$'"),
 )

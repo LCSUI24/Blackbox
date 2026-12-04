@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { consequence, outcome } from "@/components/DemoPanel";
+import { SCENARIO, consequence, outcome, overcharge, overchargeText } from "@/components/DemoPanel";
 import type { TriggerResult } from "@/lib/types";
 
 const result = fc.record<TriggerResult>({
@@ -56,5 +56,39 @@ describe("outcome", () => {
     expect(outcome({ ...r, http_status: 499 })).toBe("success");
     expect(outcome({ ...r, http_status: 500, order_count: 0 })).toBe("failure");
     expect(outcome({ ...r, http_status: 503 })).toBe("failure"); // 5xx never shows success
+  });
+});
+describe("overcharge", () => {
+  // Feature: business-invariant-engine, overcharge only from the response
+  // **Validates: Requirements 7.7**
+  it("returns the extra iff status < 500, an order and charged > price", () => {
+    fc.assert(
+      fc.property(result, fc.integer({ min: 0, max: 1_000_000 }), (r, price) => {
+        const charged = r.balance_before - r.balance_after;
+        const o = overcharge(r, price);
+        expect(o !== null).toBe(r.http_status < 500 && r.order_count > 0 && charged > price);
+        if (o) expect(o).toEqual({ charged, extra: charged - price });
+      }),
+      { numRuns: 100 },
+    );
+  });
+
+  it("buggy double charge: 500000 → 200000 is Rp 150,000 more than the price", () => {
+    const r = {
+      trace_id: null,
+      http_status: 200,
+      balance_before: 500_000,
+      balance_after: 200_000,
+      order_count: 1,
+      session_user_id: "00000000-0000-0000-0000-000000000001",
+    };
+    const o = overcharge(r, SCENARIO.price);
+    expect(o).toEqual({ charged: 300_000, extra: 150_000 });
+    expect(overchargeText(r, { charged: 300_000, extra: 150_000 })).toBe(
+      "HTTP 200 · order created · charged Rp 300,000 — Rp 150,000 more than the price",
+    );
+    expect(overcharge({ ...r, balance_after: 350_000 }, SCENARIO.price)).toBeNull();
+    expect(outcome(r)).toBe("success");
+    expect(consequence(r)).toBeNull();
   });
 });

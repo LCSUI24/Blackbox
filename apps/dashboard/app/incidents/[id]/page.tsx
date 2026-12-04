@@ -43,7 +43,12 @@ export default async function IncidentPage({
       <IncidentHeader trace={incident.data.trace} incident={incident.data} />
       <CompletenessBanner trace={incident.data.trace} truncated={events.data.truncated} />
       {/* key: an evidence `?step=` link re-seeds the explorer's step state. */}
-      <TraceExplorer key={String(step)} events={events.data.items} rawStep={step} />
+      <TraceExplorer
+        key={String(step)}
+        events={events.data.items}
+        completeness={incident.data.trace.completeness}
+        rawStep={step}
+      />
       {inv.ok ? (
         <InvestigationPanel incidentId={id} initial={inv.data} stepByEventId={stepByEventId} />
       ) : (

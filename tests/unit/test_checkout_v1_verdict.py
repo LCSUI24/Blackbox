@@ -3,7 +3,15 @@
 from typing import Any
 
 import pytest
-from api.checkout_v1 import BALANCE_LINE, classify, verdict
+from api.checkout_v1 import (
+    BALANCE_LINE,
+    DEBIT_INVARIANT,
+    DEBIT_LINE,
+    EXPECTED_LINES,
+    INVARIANT,
+    classify,
+    verdict,
+)
 
 TH, FH = "a" * 64, "b" * 64
 CODE = {"buggy": "c" * 64, "fixed": "d" * 64}
@@ -92,3 +100,48 @@ def test_verdict_table(b: str, f: str) -> None:
 )
 def test_verdict_needs_matching_runs(rb: object, rf: object) -> None:
     assert verdict("FAIL_EXPECTED", "PASS", rb, rf, TH, FH) == "NOT_VERIFIED"
+
+
+DEBIT_OUT = f"    {DEBIT_LINE}\nAssertionError\n1 failed in 0.40s\n"
+DB = run(failing_line=DEBIT_LINE, output=DEBIT_OUT)
+
+
+def test_debit_fail_expected_only_on_debit_line() -> None:
+    assert classify(DB, "buggy", TH, FH, DEBIT_INVARIANT) == "FAIL_EXPECTED"
+    assert classify(B, "buggy", TH, FH, DEBIT_INVARIANT) == "INCONCLUSIVE"
+    assert classify(DB, "buggy", TH, FH) == "INCONCLUSIVE"
+    assert classify(F, "fixed", TH, FH, DEBIT_INVARIANT) == "PASS"
+    assert EXPECTED_LINES == {INVARIANT: BALANCE_LINE, DEBIT_INVARIANT: DEBIT_LINE}
+
+
+@pytest.mark.parametrize("invariant", [INVARIANT, DEBIT_INVARIANT])
+def test_verified_strict_rule(invariant: str) -> None:
+    """VERIFIED needs every condition; dropping any one gives no VERIFIED."""
+    rb = DB if invariant == DEBIT_INVARIANT else B
+
+    def v(rb: Any, rf: Any) -> str:
+        b = classify(rb, "buggy", TH, FH, invariant)
+        f = classify(rf, "fixed", TH, FH, invariant)
+        return verdict(b, f, rb, rf, TH, FH)
+
+    assert v(rb, F) == "VERIFIED"
+    other_code = {"buggy": "c" * 64, "fixed": "e" * 64}
+    for bad_b, bad_f in [
+        (rb, {**F, "code_sha256": other_code}),  # differing fingerprints
+        ({**rb, "code_sha256": other_code}, F),
+        ({**rb, "variant": "fixed"}, {**F, "variant": "buggy"}),  # swapped
+        ({**rb, "test_hash": "e" * 64}, F),  # one mismatched hash per run
+        ({**rb, "fixture_hash": "e" * 64}, F),
+        (rb, {**F, "test_hash": "e" * 64}),
+        (rb, {**F, "fixture_hash": "e" * 64}),
+        ({**rb, "failing_line": "assert response.status_code == 200"}, F),
+        (rb, {**rb, "variant": "fixed"}),  # fixed not PASS
+    ]:
+        assert v(bad_b, bad_f) in ("NOT_VERIFIED", "INCONCLUSIVE")
+
+
+def test_verdict_rejects_differing_fingerprints_directly() -> None:
+    rf = {**F, "code_sha256": {"buggy": "c" * 64, "fixed": "e" * 64}}
+    assert verdict("FAIL_EXPECTED", "PASS", B, rf, TH, FH) == "NOT_VERIFIED"
+    no_code = {k: x for k, x in F.items() if k != "code_sha256"}
+    assert verdict("FAIL_EXPECTED", "PASS", B, no_code, TH, FH) == "NOT_VERIFIED"

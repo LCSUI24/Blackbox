@@ -53,7 +53,7 @@ Decisions:
 | `replay-sandbox` reuses the checkout-demo image with another command | No new image or library; the sandbox has only the bundled `buggy` and `fixed` code |
 | LLM client is plain `httpx` against an OpenAI-compatible endpoint, optional | No LLM SDK (blocklist); rule-based fallback when unset, invalid, over quota or busy |
 | Fixture `amount = pre.balance - post.balance`, `checkout_v1` only | Valid only for the observed partial debit of a failed checkout; `fixed` incidents show no debit and get 422 `insufficient_evidence` |
-| `BLACKBOX_REPLAY_ENABLED` defaults to `false`; only local Compose sets `true` | Hosted replay only after the isolation checks pass on that host |
+| `BLACKBOX_REPLAY_ENABLED` defaults to `false` in code, `.env.example` and Compose; a local `.env` sets `true` | Hosted replay only after the isolation checks pass on that host |
 | The `bbr_` read key is the "dashboard key" for reads and these bounded actions | No new key type; it still cannot ingest |
 
 Artifacts: `services/api/api/{checkout_v1,analysis,investigation}.py`,
@@ -144,6 +144,68 @@ timeline index while the rewind controls show 1-based "Step N of M" (not
 changed; it predates this spec). `trace-success.png` was not re-captured.
 The incidents list still contains the seeded `<img src=x onerror=alert(1)>`
 route from the escaping e2e test, rendered as text.
+
+### business-invariant-engine
+
+Prompt: let developers declare business invariants as data in the SDK, open
+incidents from confirmed violations even on HTTP 200, add a silent
+double-charge demo, and make it replayable with a second checkout template
+and a strict verdict. Spec files:
+`.kiro/specs/business-invariant-engine/{requirements,design,tasks}.md`; tasks
+executed through orchestrated sub-agents.
+
+Spec revisions requested by the user during review (8):
+
+| # | Revision |
+|---|---|
+| 1 | VerificationPanel computes the expected balance per invariant (`initial_balance`, or `initial_balance - amount` for `checkout_debits_once`) |
+| 2 | Generic rule-based fallback for any operation, pairing a violation with its snapshot through `parent_event_id` |
+| 3 | Backend matches the requested invariant to the incident's, and fixture derivation requires complete, consistent evidence |
+| 4 | Structured Result_Event validation at ingestion, with Legacy_Violation (no `result` key) compatibility kept |
+| 5 | Missing evidence or heuristics never produce a corruption callout or a violation |
+| 6 | SDK bounds: at most 32 rules and 8 `when` clauses, integers up to 2^53−1, `add`/`sub` overflow gives insufficient evidence |
+| 7 | Double-charge result card states the overcharge ("charged Rp 300,000 — Rp 150,000 more than the price") |
+| 8 | Strict VERIFIED, including identical `code_sha256` fingerprints on both runs |
+
+Also decided: `GET /overview/activity` excludes records stamped after now.
+
+Artifacts: `packages/blackbox-sdk/blackbox/invariants.py`, `config.py` and
+`hooks.py` changes (`init(invariants=...)`, `capture_state(..., inputs=...)`);
+`services/api/api/{incidents,checkout_v1,analysis,investigation,reads}.py`,
+migration `0004_invariant_artifacts.py`; checkout-demo `failure.py`, `db.py`,
+both services, `app.py` (`SAFE_FIELDS["checkout.input"]`, `DEBIT_RULE`),
+`demo.py` (`double_charge`), `regression/test_checkout_debits_once.py`;
+dashboard investigation panel and demo panel changes; tests under `tests/`
+and `apps/dashboard`; README section "Business invariants".
+
+Results so far:
+
+| Check | Result |
+|---|---|
+| SDK tests | 140 passed |
+| Checkpoint 4: unit + property | 465 passed |
+| Checkpoint 4: integration | 266 passed, 1 skipped (LLM smoke) |
+| Host replay, both invariants | 5/5 VERIFIED each; buggy debit run fails at `AssertionError: assert 200000 == (500000 - 150000)` |
+| Task 5.3 targeted tests | 144 passed; an HTTP 200 incident row has trigger `invariant_violation`, invariant `checkout_debits_once` |
+| Sandbox isolation (`tests/e2e/test_compose_isolation.py`) | 10 passed, including the debit self-check |
+| Dashboard Vitest, `npm run build` | 227/227, build succeeds |
+| Playwright against Compose (task 8.1) | 11 passed, 1 skipped (screenshots) |
+| Final Python suite (task 10: unit, property, integration, security, e2e) | 845 passed, 1 skipped (LLM smoke) |
+| Final dashboard (task 10) | Vitest 227/227 in 24 files; `tsc --noEmit`, `eslint .` clean; `npm run build` succeeds |
+| Final lint (task 10) | `ruff check`, `ruff format --check`, `mypy` (35 files) clean |
+
+Known limitations:
+
+- `failed_checkout_keeps_balance` is template-only, not a live rule.
+- The server trusts the rule results the SDK reports and does not
+  re-evaluate them.
+- Fixture adapters and templates exist only for checkout; other invariants
+  are investigable but not replayable.
+- `opentelemetry-api` appeared as a transitive pip dependency in one image
+  build; which package pulls it in was not verified.
+- Rate limiters are in-process, so they apply per API replica.
+- `docs/screenshots/double-charge-verification.png` was not captured: the
+  Compose DB reached the 20 verifications per project per 24 h quota.
 
 ## Decisions
 

@@ -285,3 +285,48 @@ def test_0003_downgrade_to_0002_and_upgrade_again(
     command.upgrade(alembic_cfg, "head")
     tables, _, _ = _run(db_engine, _names)
     assert NEW_TABLES <= tables
+
+
+# --- Migration 0004_invariant_artifacts (business-invariant-engine R5.6, 9.4)
+
+REV_0003 = "0003_verification"
+CHECK_NAME = "test_artifacts_invariant_id_check"
+
+
+async def _invariant_check(conn: AsyncConnection) -> str:
+    row = await conn.execute(
+        text(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conrelid = 'test_artifacts'::regclass AND conname = :n"
+        ),
+        {"n": CHECK_NAME},
+    )
+    return str(row.scalar_one())
+
+
+def test_0004_accepts_checkout_debits_once(
+    alembic_cfg: Config, db_engine: AsyncEngine, incident_a: None
+) -> None:
+    _exec(db_engine, _artifact_sql(invariant="checkout_debits_once"))
+    assert "checkout_debits_once" in _run(db_engine, _invariant_check)
+
+
+def test_0004_rejects_other_invariant(
+    alembic_cfg: Config, db_engine: AsyncEngine, incident_a: None
+) -> None:
+    with pytest.raises(IntegrityError, match=CHECK_NAME):
+        _exec(db_engine, _artifact_sql(invariant="checkout_debits_twice"))
+
+
+def test_0004_downgrade_to_0003_and_upgrade_again(
+    alembic_cfg: Config, db_engine: AsyncEngine, incident_a: None
+) -> None:
+    command.downgrade(alembic_cfg, REV_0003)
+    check = _run(db_engine, _invariant_check)
+    assert "checkout_debits_once" not in check
+    assert "failed_checkout_keeps_balance" in check
+    with pytest.raises(IntegrityError, match=CHECK_NAME):
+        _exec(db_engine, _artifact_sql(invariant="checkout_debits_once"))
+    _exec(db_engine, _artifact_sql())  # the original invariant still passes
+    command.upgrade(alembic_cfg, "head")
+    assert "checkout_debits_once" in _run(db_engine, _invariant_check)

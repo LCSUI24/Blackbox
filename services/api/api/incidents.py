@@ -5,11 +5,12 @@ the lowest-sequence trigger of the batch that first carries a trigger. A later
 batch with a lower-sequence trigger only bumps ``last_seen_at`` (trigger kept).
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from blackbox.invariants import MAX_INT
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,13 +29,33 @@ def trigger_of(ev: InboundEvent) -> str | None:
         # client JSON: bool is an int subclass, so check the exact type
         return "http_5xx" if type(s) is int and 500 <= s <= 599 else None
     if ev.type is EventType.domain_event and ev.operation == "invariant_violation":
-        return "invariant_violation"
+        p = ev.safe_payload
+        # Legacy_Violation (no `result`) or Confirmed_Violation; others stored only
+        if "result" not in p or confirmed_violation(p):
+            return "invariant_violation"
     return None
 
 
-def _invariant_id(payload: dict[str, Any]) -> str | None:
+def _invariant_id(payload: Mapping[str, Any]) -> str | None:
     v = payload.get("invariant_id")
     return v if isinstance(v, str) and 0 < len(v) <= _MAX_INVARIANT_ID else None
+
+
+def confirmed_violation(payload: object) -> bool:
+    """Confirmed_Violation shape: result VIOLATED, valid invariant_id,
+    Safe_Integer expected/actual (``type(x) is int``, ``abs(x) <= 2**53 - 1``)
+    and ``missing == []``."""
+    if not isinstance(payload, Mapping):
+        return False
+    return (
+        payload.get("result") == "VIOLATED"
+        and _invariant_id(payload) is not None
+        and all(
+            type(v) is int and abs(v) <= MAX_INT
+            for v in (payload.get("expected"), payload.get("actual"))
+        )
+        and payload.get("missing") == []
+    )
 
 
 async def upsert_incidents(
