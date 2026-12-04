@@ -28,9 +28,10 @@ REQ_20_3_VARS = (
 )
 
 
-@pytest.fixture(scope="module")
-def services() -> dict[str, Any]:
-    argv = ["docker", "compose", "--env-file", str(ENV_EXAMPLE), "config"]
+def _render(*files: str) -> dict[str, Any]:
+    argv = ["docker", "compose", "--env-file", str(ENV_EXAMPLE)]
+    argv += [a for f in files for a in ("-f", str(ROOT / f))]
+    argv.append("config")
     # Bare name, not shutil.which: on Windows, which() can return Docker's
     # extensionless shell script instead of docker.exe.
     try:
@@ -52,15 +53,30 @@ def services() -> dict[str, Any]:
     return dict(json.loads(proc.stdout)["services"])
 
 
+@pytest.fixture(scope="module")
+def services() -> dict[str, Any]:
+    """Production config: docker-compose.yml alone, as Coolify deploys it."""
+    return _render("docker-compose.yml")
+
+
+@pytest.fixture(scope="module")
+def local_services() -> dict[str, Any]:
+    """Local development: the explicit loopback-only override on top."""
+    return _render("docker-compose.yml", "docker-compose.local.yml")
+
+
 def _env(svc: dict[str, Any]) -> dict[str, str]:
     return {k: str(v) for k, v in (svc.get("environment") or {}).items()}
 
 
+def test_production_publishes_no_host_port(services: dict[str, Any]) -> None:
+    published = sorted(name for name, svc in services.items() if svc.get("ports"))
+    assert published == [], "production services must publish no host port"
+
+
 def test_dashboard_port_networks_and_mode(services: dict[str, Any]) -> None:
     dash = services["dashboard"]
-    targets = {int(p["target"]) for p in dash.get("ports", [])}
-    published = {str(p.get("published")) for p in dash.get("ports", [])}
-    assert targets == {3000} and published == {"3000"}
+    assert [str(p) for p in dash.get("expose", [])] == ["3000"]
     assert set(dash["networks"]) == {"internal", "public"}
     ok = _env(dash).get("DASHBOARD_MODE") == "public-demo"
     assert ok, "dashboard DASHBOARD_MODE must be public-demo"
@@ -100,3 +116,22 @@ def test_env_example_lists_req_20_3_vars() -> None:
         if not re.search(rf"^{var}=\S+", text, flags=re.MULTILINE)
     ]
     assert missing == []
+
+
+def test_local_override_binds_loopback_only(local_services: dict[str, Any]) -> None:
+    ports = {
+        name: {
+            (p.get("host_ip"), str(p.get("published")), int(p["target"]))
+            for p in svc["ports"]
+        }
+        for name, svc in local_services.items()
+        if svc.get("ports")
+    }
+    assert ports == {
+        "api": {("127.0.0.1", "8000", 8000)},
+        "dashboard": {("127.0.0.1", "3000", 3000)},
+    }
+
+
+def test_db_internal_only(services: dict[str, Any]) -> None:
+    assert set(services["db"]["networks"]) == {"internal"}

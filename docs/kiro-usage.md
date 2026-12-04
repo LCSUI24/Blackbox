@@ -53,7 +53,7 @@ Decisions:
 | `replay-sandbox` reuses the checkout-demo image with another command | No new image or library; the sandbox has only the bundled `buggy` and `fixed` code |
 | LLM client is plain `httpx` against an OpenAI-compatible endpoint, optional | No LLM SDK (blocklist); rule-based fallback when unset, invalid, over quota or busy |
 | Fixture `amount = pre.balance - post.balance`, `checkout_v1` only | Valid only for the observed partial debit of a failed checkout; `fixed` incidents show no debit and get 422 `insufficient_evidence` |
-| `BLACKBOX_REPLAY_ENABLED` defaults to `false` in code, `.env.example` and Compose; a local `.env` sets `true` | Hosted replay only after the isolation checks pass on that host |
+| `BLACKBOX_REPLAY_ENABLED` defaults to `false` in code, `.env.example` and Compose; a local `.env` sets `true`. Production Compose publishes no host port; `docker-compose.local.yml` adds loopback-only ports for local use | Hosted replay only after the isolation checks pass on that host |
 | The `bbr_` read key is the "dashboard key" for reads and these bounded actions | No new key type; it still cannot ingest |
 
 Artifacts: `services/api/api/{checkout_v1,analysis,investigation}.py`,

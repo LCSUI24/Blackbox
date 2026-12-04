@@ -105,13 +105,16 @@ with `E2E_BASE_URL`).
 2. Start everything with one command:
 
    ```powershell
-   docker compose up -d --build
+   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
    ```
 
    Five services start: `db`, `api`, `checkout-demo`, `replay-sandbox` and
-   `dashboard`. The dashboard is on `http://localhost:3000` and the API on
-   `http://localhost:8000` (docs at `/docs`). `db` and `checkout-demo`
-   publish no port; the demo is reachable only through the dashboard.
+   `dashboard`. `docker-compose.yml` publishes no host port at all;
+   `docker-compose.local.yml` (local only, never deployed) adds loopback-only
+   ports, so the dashboard is on `http://localhost:3000` and the API on
+   `http://localhost:8000` (docs at `/docs`) from this machine only. Host-based
+   tests and Playwright use those ports. `db` and `checkout-demo` publish no
+   port even locally; the demo is reachable only through the dashboard.
    `replay-sandbox` has no network at all. Rebuild `checkout-demo` and
    `replay-sandbox` together (`--build` does both): they share one image, and
    a stale sandbox image yields `hash_mismatch`. Inspect
@@ -120,6 +123,26 @@ with `E2E_BASE_URL`).
    a variant (buggy or fixed), and trigger a checkout. The page waits for the
    trace and links to the trace or incident.
 4. Stop and delete local data: `docker compose down -v`.
+
+## Deploy on Coolify
+
+Production uses `docker-compose.yml` alone. No service publishes a host port;
+only Coolify's reverse proxy reaches the dashboard.
+
+1. New Resource -> Docker Compose; this repository, branch `main`, Compose file
+   `/docker-compose.yml`. Do not add `docker-compose.local.yml`.
+2. In the environment panel set the variables marked required in
+   `.env.example` with fresh values (new `bbk_`/`bbr_` keys, a new database
+   password), plus `DASHBOARD_TRUST_PROXY=true` and, for AI analysis, the three
+   `BLACKBOX_LLM_*` variables. Leave `BLACKBOX_REPLAY_ENABLED` unset (`false`).
+3. Assign a domain only to the `dashboard` service, port `3000`, HTTPS. Give
+   `api`, `db`, `checkout-demo` and `replay-sandbox` no domain. The SDK and the
+   dashboard reach the API at `api:8000` on the internal network.
+4. Deploy. The API runs `alembic upgrade head` on start.
+5. Check: `https://<domain>/demo` works, and the server's own ports 8000, 3000,
+   5432 and 8001 are not reachable from outside (only Traefik's 80/443 are).
+6. Enable `BLACKBOX_REPLAY_ENABLED=true` only after
+   `tests/e2e/test_compose_isolation.py` passes against that host's stack.
 
 Compose gives shell environment variables priority over `.env`. If your shell
 has any variable from `.env` set (for example `BLACKBOX_DATABASE_URL` pointing

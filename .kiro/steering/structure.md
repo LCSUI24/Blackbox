@@ -96,9 +96,9 @@ unfinished service never blocks `docker compose up`.
 | Service | Added by spec | External port | Network | Notes |
 |---|---|---|---|---|
 | `db` | capture-and-ingestion | none | `internal` | `postgres:16-alpine`, named volume |
-| `api` | capture-and-ingestion | 8000 | `internal` + `public` | runs `alembic upgrade head` on start in dev |
+| `api` | capture-and-ingestion | none (local override: 127.0.0.1:8000) | `internal` + `public` | runs `alembic upgrade head` on start in dev |
 | `checkout-demo` | capture-and-ingestion | none (internal only since incident-explorer) | `internal` | `CHECKOUT_VARIANT=buggy\|fixed`, `CHECKOUT_DEMO_ENABLED=true` in Compose |
-| `dashboard` | incident-explorer | 3000 | `internal` + `public` | Node 24 alpine, non-root; holds the read key server-side only |
+| `dashboard` | incident-explorer | via reverse proxy only (local override: 127.0.0.1:3000) | `internal` + `public` | Node 24 alpine, non-root; holds the read key server-side only |
 | `replay-orchestrator` | replay-and-verification | none | `internal` | DB creds, no Docker socket |
 | `replay-sandbox` | replay-and-verification | none | `network_mode: none` | no creds, read-only, tmpfs |
 

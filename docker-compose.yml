@@ -1,5 +1,8 @@
 # Services: db, api, checkout-demo, replay-sandbox, dashboard.
-# No service mounts the Docker socket.
+# No service mounts the Docker socket and no service publishes a host port: in
+# production only the reverse proxy (Coolify's Traefik) reaches the dashboard on
+# container port 3000. For local host access add docker-compose.local.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
 services:
   db:
     image: postgres:16-alpine
@@ -37,8 +40,8 @@ services:
     volumes:
       - replay-inbox:/replay/inbox
       - replay-outbox:/replay/outbox:ro
-    # Published for local SDK/API use; plain HTTP, so put HTTPS in front outside local dev.
-    ports: ["8000:8000"]
+    # No published port: the SDK and dashboard reach it at api:8000 on `internal`.
+    # `public` only gives outbound access for the optional LLM provider.
     networks: [internal, public]
     depends_on:
       db:
@@ -91,7 +94,8 @@ services:
       DASHBOARD_DEMO_URL: http://checkout-demo:8001
       DASHBOARD_DEMO_RATE_LIMIT_PER_HOUR: ${DASHBOARD_DEMO_RATE_LIMIT_PER_HOUR:-20}
       DASHBOARD_TRUST_PROXY: ${DASHBOARD_TRUST_PROXY:-false}
-    ports: ["3000:3000"]
+    # Container port only; the reverse proxy routes the public domain here.
+    expose: ["3000"]
     networks: [internal, public]
     depends_on: [api, checkout-demo]
 

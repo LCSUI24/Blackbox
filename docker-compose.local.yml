@@ -1,0 +1,9 @@
+# Local development only. Never deploy this file: production uses docker-compose.yml
+# alone, where no service publishes a host port. Binds to loopback, so the ports are
+# not reachable from other machines.
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+services:
+  api:
+    ports: ["127.0.0.1:8000:8000"]
+  dashboard:
+    ports: ["127.0.0.1:3000:3000"]
